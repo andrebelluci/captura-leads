@@ -1,0 +1,59 @@
+{
+  "padrao": [
+    "clínica odontológica",
+    "dentista",
+    "clínica de estética",
+    "salão de beleza",
+    "barbearia",
+    "advogado",
+    "escritório de advocacia",
+    "contabilidade",
+    "fisioterapia",
+    "psicólogo",
+    "nutricionista",
+    "veterinário",
+    "pet shop",
+    "oficina mecânica",
+    "auto elétrica",
+    "imobiliária",
+    "arquiteto",
+    "engenheiro civil",
+    "academia",
+    "personal trainer",
+    "restaurante",
+    "pizzaria",
+    "padaria",
+    "loja de roupas",
+    "ótica",
+    "farmácia",
+    "escola de idiomas",
+    "curso profissionalizante"
+  ],
+  "saude": [
+    "clínica odontológica",
+    "dentista",
+    "clínica médica",
+    "fisioterapia",
+    "psicólogo",
+    "nutricionista",
+    "dermatologista",
+    "clínica de estética"
+  ],
+  "beleza": [
+    "salão de beleza",
+    "barbearia",
+    "spa",
+    "manicure",
+    "estúdio de sobrancelhas",
+    "clínica de estética"
+  ],
+  "servicos": [
+    "advogado",
+    "contabilidade",
+    "imobiliária",
+    "arquiteto",
+    "oficina mecânica",
+    "chaveiro",
+    "eletricista"
+  ]
+}
