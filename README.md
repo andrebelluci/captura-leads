@@ -102,3 +102,21 @@ A análise usa apenas os dados cadastrados. Ela não comprova, por si só, quali
 A pontuação é uma estimativa preliminar de potencial comercial, não uma métrica oficial de SEO.
 O banco de dados fica em `data/abmsol_crm.sqlite3`. Faça backups pela aba **Exportar / backup**.
 A importação do CRM consolidado ocorre automaticamente somente quando o banco ainda está vazio; os arquivos originais e a pasta `output/` são preservados.
+
+
+## Gemini contínuo v2
+1. Faça backup de `data/abmsol_crm.sqlite3` e do `.env` antes de atualizar.
+2. Atualize os arquivos do programa, mas mantenha o banco `data/abmsol_crm.sqlite3` e o `.env`.
+3. A nova versão cria as tabelas de fila e histórico automaticamente.
+4. Na aba Inteligência Gemini, clique em **Preparar fila completa** e depois em **Retomar / iniciar análise contínua**.
+5. A fila prioriza os leads que já tinham análise (131 no banco enviado) e depois os ainda não analisados (1.197).
+6. O progresso fica salvo no SQLite. Se o painel fechar, reabra e clique em **Retomar / iniciar análise contínua**.
+7. HTTP 408/429/500/502/503/504 recebe até três retentativas adicionais (espera crescente); falhas finais podem ser reencaminhadas pelo botão correspondente.
+8. Configuração conservadora: 5 sucessos por lote, 8 segundos entre chamadas e 90 segundos entre lotes. A cota do Google continua valendo.
+
+
+### Retentativas manuais na fila
+- Cada empresa em falha esgotada tem botão **Retentar** na própria linha.
+- É possível selecionar várias e usar **Retentar selecionadas**.
+- **Retentar todas as falhas** exige confirmação.
+- As ações reabrem a tarefa existente; não criam duplicatas. O registro anterior do erro permanece até a nova tentativa.

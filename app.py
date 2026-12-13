@@ -17,6 +17,7 @@ from dotenv import load_dotenv
 from src.config import OUTPUT_DIR, list_grupos, load_categorias, load_settings
 from src.exporter import dedupe_leads, export_leads
 from src.models import SearchConfig
+from gemini_worker import build_queue, get_queue_status, start_worker, pause_worker, retry_failed, retry_one, retry_selected, get_recent_jobs, get_failed_jobs
 
 BASE_DIR = Path(__file__).resolve().parent
 DB_PATH = BASE_DIR / "data" / "abmsol_crm.sqlite3"
@@ -81,6 +82,49 @@ def init_db() -> None:
         """)
         con.execute("CREATE INDEX IF NOT EXISTS idx_leads_empresa ON leads(empresa)")
         con.execute("CREATE INDEX IF NOT EXISTS idx_leads_place_id ON leads(place_id)")
+        con.execute("""
+        CREATE TABLE IF NOT EXISTS gemini_analysis_history (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            lead_id INTEGER NOT NULL,
+            analyzed_at TEXT NOT NULL,
+            analysis_version TEXT DEFAULT '',
+            old_diagnostico TEXT DEFAULT '',
+            old_score INTEGER,
+            old_justificativa TEXT DEFAULT '',
+            old_mensagem TEXT DEFAULT '',
+            new_result_json TEXT DEFAULT '',
+            source TEXT DEFAULT 'worker'
+        )
+        """)
+        con.execute("""
+        CREATE TABLE IF NOT EXISTS gemini_analysis_queue (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            campaign_id TEXT NOT NULL,
+            lead_id INTEGER NOT NULL,
+            priority INTEGER NOT NULL DEFAULT 1,
+            status TEXT NOT NULL DEFAULT 'pending',
+            attempts INTEGER NOT NULL DEFAULT 0,
+            next_attempt_epoch REAL NOT NULL DEFAULT 0,
+            last_error TEXT DEFAULT '',
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            UNIQUE(campaign_id, lead_id)
+        )
+        """)
+        con.execute("""
+        CREATE TABLE IF NOT EXISTS gemini_worker_control (
+            id INTEGER PRIMARY KEY CHECK (id=1),
+            state TEXT NOT NULL DEFAULT 'idle',
+            message TEXT DEFAULT '',
+            updated_at TEXT NOT NULL
+        )
+        """)
+        con.execute("INSERT OR IGNORE INTO gemini_worker_control(id,state,message,updated_at) VALUES(1,'idle','',datetime('now'))")
+        con.execute("CREATE INDEX IF NOT EXISTS idx_gemini_queue_state ON gemini_analysis_queue(campaign_id,status,priority,id)")
+        # Recover interrupted work safely after app restart.
+        con.execute("""UPDATE gemini_analysis_queue SET status='pending', updated_at=?
+                       WHERE status='processing'""", (now_text(),))
+
 
 
 def clean(value) -> str:
@@ -313,7 +357,7 @@ with tabs[0]:
     else:
         show_cols = ["empresa", "cidade", "segmento", "site", "avaliacao_google", "numero_avaliacoes",
                      "score_ia", "prioridade", "status"]
-        st.dataframe(overview[show_cols].head(30), use_container_width=True, hide_index=True)
+        st.dataframe(overview[show_cols].head(30), width='stretch', hide_index=True)
         st.caption("A pontuação da IA é preliminar e não representa posição no Google nem garantia de conversão.")
 
 with tabs[1]:
@@ -333,7 +377,7 @@ with tabs[1]:
     if not leads_df.empty:
         display_cols = ["id", "empresa", "cidade", "segmento", "telefone", "site", "avaliacao_google",
                         "numero_avaliacoes", "score_ia", "prioridade", "status", "proxima_acao"]
-        st.dataframe(leads_df[display_cols], use_container_width=True, hide_index=True)
+        st.dataframe(leads_df[display_cols], width='stretch', hide_index=True)
         options = {f'{r["id"]} — {r["empresa"]} ({r["cidade"]})': int(r["id"])
                    for _, r in leads_df.iterrows()}
         selected_label = st.selectbox("Abrir cadastro para atualizar", list(options))
@@ -410,81 +454,137 @@ with tabs[2]:
                     st.error(str(exc))
 
 with tabs[3]:
-    st.subheader("Análise de oportunidades com Gemini")
-    st.write("A IA analisa todas as empresas, tenham site ou não. Ela separa fatos, hipóteses e dados que ainda precisam ser verificados.")
+    st.subheader("Análise contínua de oportunidades com Gemini")
+    st.write(
+        "Fila persistente: reanalisa primeiro os leads que já tinham análise e depois processa os ainda não analisados. "
+        "O progresso fica salvo no SQLite e pode ser retomado após fechar e abrir o painel."
+    )
     if not os.getenv("GEMINI_API_KEY", "").strip():
         st.warning("Para ativar, adicione GEMINI_API_KEY ao arquivo .env. A chave é criada no Google AI Studio.")
         st.link_button("Abrir Google AI Studio", "https://aistudio.google.com/apikey")
+
     ai_df = get_leads()
     if not ai_df.empty:
-        c1, c2 = st.columns(2)
-        ai_city = c1.selectbox("Cidade para análise", ["Todas"] + sorted([x for x in ai_df["cidade"].dropna().unique() if x]))
-        ai_scope = c2.selectbox("Empresas para analisar", ["Somente ainda não analisadas", "Todas", "Sem site identificado", "Com site identificado"])
-        pending = ai_df.copy()
+        with db() as con:
+            cities = [r["cidade"] for r in con.execute(
+                "SELECT DISTINCT cidade FROM leads WHERE cidade<>'' ORDER BY cidade"
+            )]
+        ai_city = st.selectbox("Cidade para a fila", ["Todas"] + cities, key="gemini_queue_city")
+        selected = ai_df.copy()
         if ai_city != "Todas":
-            pending = pending[pending["cidade"] == ai_city]
-        if ai_scope == "Somente ainda não analisadas":
-            pending = pending[pending["analisado_em"] == ""]
-        elif ai_scope == "Sem site identificado":
-            pending = pending[pending["site"] == ""]
-        elif ai_scope == "Com site identificado":
-            pending = pending[pending["site"] != ""]
-        st.metric("Empresas na fila", len(pending))
-        batch_size = st.number_input("Limite por execução (controle de consumo)", 1, 50, 5)
-        # O Streamlit reexecuta o script após interações; guardar erros em session_state
-        # faz com que os detalhes permaneçam visíveis em vez de sumirem no rerun.
-        if "gemini_errors" not in st.session_state:
-            st.session_state["gemini_errors"] = []
-        if "gemini_success_count" not in st.session_state:
-            st.session_state["gemini_success_count"] = 0
+            selected = selected[selected["cidade"] == ai_city]
 
-        if st.session_state["gemini_errors"]:
-            st.error("A última execução do Gemini teve erro. Os detalhes continuam visíveis abaixo.")
-            with st.expander("Ver detalhes do erro", expanded=True):
-                for item in st.session_state["gemini_errors"]:
-                    st.markdown(f"**Empresa:** {item['empresa']}")
-                    st.code(item["mensagem"], language="text")
-                error_text = "\n\n".join(
-                    f"Empresa: {item['empresa']}\nErro: {item['mensagem']}"
-                    for item in st.session_state["gemini_errors"]
-                )
-                st.download_button("Baixar relatório de erros", data=error_text.encode("utf-8"),
-                                   file_name="abmsol_erros_gemini.txt", mime="text/plain",
-                                   key="download_gemini_errors")
-            if st.button("Limpar avisos de erro", key="clear_gemini_errors"):
-                st.session_state["gemini_errors"] = []
-                st.rerun()
+        batch_size = st.number_input(
+            "Tamanho do lote (controle de consumo)", min_value=1, max_value=20, value=5, step=1
+        )
+        st.caption(
+            "Padrão conservador: 5 empresas por lote, pausa entre chamadas e pausa maior entre lotes. "
+            "Erros temporários 429/500/503 recebem até 3 tentativas adicionais com espera progressiva."
+        )
 
-        if st.session_state["gemini_success_count"]:
-            st.success(f"Última execução: {st.session_state['gemini_success_count']} empresa(s) analisada(s) com sucesso.")
-
-        if st.button("Analisar próxima seleção com Gemini", type="primary", disabled=not bool(os.getenv("GEMINI_API_KEY", "").strip())):
-            st.session_state["gemini_errors"] = []
-            st.session_state["gemini_success_count"] = 0
-            done, errors = 0, []
-            total_to_process = min(len(pending), int(batch_size))
-            progress = st.progress(0)
-            status_box = st.empty()
-            for idx, (_, row) in enumerate(pending.head(int(batch_size)).iterrows(), start=1):
-                company = clean(row.get("empresa")) or f"Lead #{row.get('id')}"
-                status_box.info(f"Analisando {idx} de {total_to_process}: {company}")
-                try:
-                    gemini_analyze(row.to_dict())
-                    done += 1
-                except Exception as exc:
-                    errors.append({"empresa": company, "mensagem": str(exc).strip() or repr(exc)})
-                progress.progress(idx / max(total_to_process, 1))
-            st.session_state["gemini_errors"] = errors
-            st.session_state["gemini_success_count"] = done
-            status_box.empty()
+        col_a, col_b = st.columns(2)
+        if col_a.button("Preparar fila completa", type="primary", disabled=not bool(os.getenv("GEMINI_API_KEY", "").strip())):
+            count = build_queue(DB_PATH, selected["id"].astype(int).tolist(), campaign_id="abmsol_gemini_v2")
+            st.success(f"Fila preparada/atualizada. {count} empresas adicionadas sem duplicar tarefas existentes.")
             st.rerun()
-        analyzed_df = ai_df[ai_df["analisado_em"] != ""]
-        if not analyzed_df.empty:
-            st.markdown("**Resultados recentes**")
-            st.dataframe(analyzed_df[["empresa", "cidade", "site", "score_ia", "diagnostico_ia",
-                                      "justificativa_score", "analisado_em"]].head(50),
-                         use_container_width=True, hide_index=True)
-    st.caption("A análise depende dos dados disponíveis. Para avaliar qualidade real do site e posição nas buscas, será necessária uma etapa adicional de verificação.")
+
+        if col_b.button("Retomar / iniciar análise contínua", disabled=not bool(os.getenv("GEMINI_API_KEY", "").strip())):
+            start_worker(DB_PATH, os.getenv("GEMINI_API_KEY", "").strip(),
+                         os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip(),
+                         campaign_id="abmsol_gemini_v2", batch_size=int(batch_size))
+            st.success("Processador iniciado em segundo plano. Você pode atualizar esta tela para acompanhar.")
+            st.rerun()
+
+        col_c, col_d = st.columns(2)
+        if col_c.button("Pausar processamento"):
+            pause_worker(DB_PATH)
+            st.info("Pausa solicitada. A chamada que já estiver em andamento será concluída.")
+            st.rerun()
+        if col_d.button("Tentar novamente falhas esgotadas"):
+            n = retry_failed(DB_PATH, campaign_id="abmsol_gemini_v2")
+            st.success(f"{n} empresa(s) devolvida(s) à fila.")
+            st.rerun()
+
+        if st.button("Atualizar andamento"):
+            st.rerun()
+
+        qstatus = get_queue_status(DB_PATH, campaign_id="abmsol_gemini_v2")
+        total_q = qstatus.get("total", 0)
+        completed = qstatus.get("succeeded", 0)
+        pending_q = qstatus.get("pending", 0) + qstatus.get("retry_wait", 0)
+        failed_q = qstatus.get("failed", 0)
+        running_q = qstatus.get("processing", 0)
+        st.markdown("**Andamento da fila**")
+        m1, m2, m3, m4 = st.columns(4)
+        m1.metric("Na fila", total_q)
+        m2.metric("Concluídas", completed)
+        m3.metric("Pendentes / aguardando", pending_q)
+        m4.metric("Falhas esgotadas", failed_q)
+        if total_q:
+            st.progress(min(completed / total_q, 1.0), text=f"{completed} de {total_q} concluídas")
+        st.caption(f"Estado do processador: {qstatus.get('worker_state','idle')} · Em execução: {running_q}")
+
+        failed_jobs = get_failed_jobs(DB_PATH, campaign_id="abmsol_gemini_v2")
+        if failed_jobs:
+            st.markdown("**Empresas com falha — retentativa individual ou em grupo**")
+            st.caption("Retentar uma empresa reabre a tarefa existente, sem criar duplicidade. O erro anterior permanece visível até a nova tentativa.")
+            selected_ids = []
+            for job in failed_jobs:
+                c1, c2, c3, c4 = st.columns([0.6, 3.0, 1.0, 5.0])
+                with c1:
+                    checked = st.checkbox("Selecionar", key=f"retry_select_{job['queue_id']}", label_visibility="collapsed")
+                    if checked:
+                        selected_ids.append(job["queue_id"])
+                with c2:
+                    st.write(f"**{job['empresa']}**")
+                    st.caption(job["cidade"] or "Cidade não informada")
+                with c3:
+                    st.caption(f"{job['attempts']} tentativas")
+                with c4:
+                    if st.button("Retentar", key=f"retry_one_{job['queue_id']}"):
+                        if retry_one(DB_PATH, job["queue_id"], campaign_id="abmsol_gemini_v2"):
+                            st.success(f"{job['empresa']} voltou para a fila.")
+                        st.rerun()
+                with st.expander("Ver erro"):
+                    st.code(job["last_error"] or "Erro não detalhado")
+                    st.caption(f"Última atualização: {job['updated_at']}")
+            bulk_a, bulk_b = st.columns([1, 4])
+            with bulk_a:
+                if st.button("Retentar selecionadas", disabled=not selected_ids):
+                    n = retry_selected(DB_PATH, selected_ids, campaign_id="abmsol_gemini_v2")
+                    st.success(f"{n} empresa(s) devolvida(s) à fila.")
+                    st.rerun()
+            with bulk_b:
+                if st.button("Retentar todas as falhas", type="secondary"):
+                    st.session_state["confirm_retry_all"] = True
+            if st.session_state.get("confirm_retry_all"):
+                st.warning(f"Confirma devolver as {len(failed_jobs)} empresas com falha à fila?")
+                yes, no = st.columns(2)
+                with yes:
+                    if st.button("Confirmar retentativa de todas", type="primary"):
+                        n = retry_failed(DB_PATH, campaign_id="abmsol_gemini_v2")
+                        st.session_state["confirm_retry_all"] = False
+                        st.success(f"{n} empresa(s) devolvida(s) à fila.")
+                        st.rerun()
+                with no:
+                    if st.button("Cancelar retentativa"):
+                        st.session_state["confirm_retry_all"] = False
+                        st.rerun()
+        else:
+            st.success("Nenhuma empresa com falha esgotada.")
+
+        recent = get_recent_jobs(DB_PATH, campaign_id="abmsol_gemini_v2", limit=30)
+        if recent:
+            st.markdown("**Atividade recente**")
+            st.dataframe(pd.DataFrame(recent), width="stretch", hide_index=True)
+
+        with db() as con:
+            history_count = con.execute("SELECT COUNT(*) n FROM gemini_analysis_history").fetchone()["n"]
+        st.caption(f"Versões anteriores preservadas no histórico: {history_count}.")
+    st.caption(
+        "A análise depende dos dados disponíveis. A pontuação é potencial comercial preliminar; "
+        "não representa posição no Google nem garantia de conversão. Faça backup do banco regularmente."
+    )
 
 with tabs[4]:
     st.subheader("Exportar dados e fazer backup")
