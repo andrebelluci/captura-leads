@@ -1,122 +1,239 @@
-# Captura de Leads ABMSOL
+# ABMSOL — Captura de Leads, CRM e Inteligência Comercial
 
-Painel local para pesquisar empresas no Google Maps/Places e exportar os resultados. O projeto também mantém os comandos de terminal e os scripts PowerShell já existentes.
+Aplicação local para pesquisar empresas, consolidar oportunidades comerciais, organizar o relacionamento no CRM e apoiar a qualificação de leads com o Google Gemini.
 
-## Começar pelo painel (Windows)
+> **Estado do projeto:** a aplicação é executada localmente no Windows. O banco SQLite e as credenciais ficam na máquina do usuário; não devem ser enviados ao repositório.
 
-1. Extraia a pasta do ZIP para um local permanente no computador.
-2. Dê dois cliques em **`ABRIR_PAINEL.bat`**.
-3. Na primeira execução, o programa cria o ambiente Python, instala as dependências e o Chromium do Playwright.
-4. O navegador abrirá o painel local. Escolha a cidade, os segmentos e clique em **Iniciar captura**.
+## Índice
 
-Na primeira execução, mantenha a janela preta aberta enquanto usa o painel. Para encerrar, feche a janela do terminal.
+- [Visão geral](#visão-geral)
+- [Funcionalidades](#funcionalidades)
+- [Instalação no Windows](#instalação-no-windows)
+- [Configuração](#configuração)
+- [Atualização sem perder dados](#atualização-sem-perder-dados)
+- [Como usar a análise contínua](#como-usar-a-análise-contínua)
+- [Fila, retentativas e histórico](#fila-retentativas-e-histórico)
+- [Arquivos e dados locais](#arquivos-e-dados-locais)
+- [Cuidados com os dados e a IA](#cuidados-com-os-dados-e-a-ia)
+- [Solução de problemas](#solução-de-problemas)
+- [Histórico de versões](#histórico-de-versões)
 
-Se o Windows bloquear a execução do script, clique com o botão direito em `ABRIR_PAINEL.bat` e escolha abrir. O iniciador usa PowerShell com política de execução restrita apenas para esse processo.
+## Visão geral
 
-## O que o painel oferece
+O projeto reúne quatro etapas do fluxo comercial:
 
-- Busca em vários segmentos em uma única execução.
-- Pesquisa por Google Maps (Playwright) ou Places API (se houver chave configurada).
-- Inclusão de negócios com e sem site identificado.
-- Tabela de conferência e indicadores da captura.
-- Exportação automática em CSV, XLSX e JSON para `output/`.
-- Arquivos organizados por cidade.
+1. **Captura:** pesquisa empresas por cidade e segmento usando Google Maps/Playwright ou Google Places API.
+2. **Consolidação:** evita duplicidades e mantém os registros no banco local.
+3. **CRM:** permite acompanhar status, prioridade, próxima ação e observações.
+4. **Inteligência comercial:** usa o Gemini para gerar diagnóstico preliminar, potencial comercial, justificativa e mensagem de abordagem.
 
-**Importante:** site vazio ou não identificado não prova que a empresa não tenha site. A ferramenta registra o que a fonte encontrou; a validação comercial deve ser feita antes da abordagem.
+O foco da inteligência comercial é identificar oportunidades que possam se relacionar aos serviços da ABMSOL, sem inventar evidências nem prometer resultados que dependem de fatores externos.
 
-## Configuração opcional da Places API
+## Funcionalidades
 
-O modo Google Maps funciona sem chave, usando Playwright. Para usar a Places API:
+### Captura de empresas
 
-1. Ative Places API (New) no Google Cloud.
-2. Configure `GOOGLE_PLACES_API_KEY` no arquivo `.env`.
-3. Não compartilhe nem envie seu `.env`; ele contém credenciais locais.
+- Pesquisa por cidade e por grupos de segmentos.
+- Categorias configuráveis em `data/categorias.json`.
+- Modo Google Maps com Playwright.
+- Modo Google Places API, quando configurado.
+- Captura de empresas com e sem site identificado.
+- Exportação de resultados em CSV, XLSX e JSON.
+- Organização dos arquivos gerados por cidade em `output/`.
 
-## Uso pelo terminal (alternativa)
+A ausência de um site nos dados capturados não prova que a empresa não tenha site. É um dado a confirmar antes de qualquer abordagem.
 
+### CRM local
 
+- Banco SQLite local.
+- Importação inicial da planilha consolidada quando o banco ainda está vazio.
+- Captura integrada ao CRM.
+- Deduplicação por identificadores e dados disponíveis.
+- Acompanhamento de status, prioridade, próxima ação e observações.
+- Exportação do CRM e backup.
 
-```powershell
-# Rio Preto, grupo saúde, só quem não tem site
-python main.py buscar -c "São José do Rio Preto, SP" -g saude --max 30
+### Análise com Gemini
 
-# Cidade menor promissora
-python main.py buscar -c "Mirassol, SP" -g padrao --max 25
+- Análise individual ou em lotes pela interface.
+- Diagnóstico, oportunidade, serviço recomendado, pontuação preliminar, confiança, dados faltantes, justificativa, mensagem e pergunta de descoberta.
+- A análise usa os dados já cadastrados no CRM.
+- A pontuação representa potencial comercial preliminar; não é uma métrica oficial de SEO, posição no Google ou garantia de conversão.
 
-# Categorias manuais
-python main.py buscar -c "José Bonifácio, SP" -k "dentista,salão de beleza,oficina mecânica"
+### Processamento contínuo
 
-# Ver browser (debug)
-python main.py buscar -c "Bady Bassitt, SP" -g beleza --no-headless
+A aba **Inteligência Gemini** também funciona como central de processamento:
 
-# Places API oficial
-python main.py buscar -c "São José do Rio Preto, SP" -m api -g servicos
+- Preparar a fila de análise.
+- Iniciar ou retomar o processador em segundo plano.
+- Pausar o processamento.
+- Acompanhar concluídas, pendentes, aguardando retentativa e falhas esgotadas.
+- Consultar atividade recente e detalhes dos erros.
+- Retentar uma empresa individualmente.
+- Selecionar várias empresas para retentativa.
+- Retentar todas as falhas, com confirmação.
 
-# Listar grupos de categorias
-python main.py grupos
+A fila é persistida no SQLite. Se o painel ou o computador for fechado, as tarefas e o progresso permanecem no banco; ao reabrir o painel, o usuário pode iniciar/retomar o processador. O processamento em si não continua com o computador desligado ou com o processo encerrado.
+
+## Instalação no Windows
+
+1. Baixe ou clone o repositório.
+2. Extraia o projeto em uma pasta permanente.
+3. Execute `ABRIR_PAINEL.bat`.
+4. Na primeira execução, o iniciador prepara o ambiente virtual e instala as dependências necessárias.
+5. Mantenha a janela do terminal aberta enquanto utiliza o painel.
+
+Para encerrar, feche o processo do painel ou a janela do terminal.
+
+O iniciador usa o script `abrir_painel.ps1`. Se o Windows bloquear a execução, execute o arquivo `ABRIR_PAINEL.bat` novamente ou confira as instruções de segurança do Windows para scripts locais.
+
+## Configuração
+
+### Arquivo .env
+
+Crie um arquivo chamado `.env` na pasta raiz, usando `.env.example` como referência. Não versione nem compartilhe esse arquivo.
+
+Variáveis opcionais:
+
+```dotenv
+GOOGLE_PLACES_API_KEY=
+GEMINI_API_KEY=
+GEMINI_MODEL=gemini-2.5-flash
 ```
 
-## Categorias
+- `GOOGLE_PLACES_API_KEY`: chave para o modo Places API.
+- `GEMINI_API_KEY`: chave para análises com Gemini.
+- `GEMINI_MODEL`: modelo Gemini utilizado pelo processador; se omitido, o código usa `gemini-2.5-flash`.
 
-Edite `data/categorias.json` para montar packs (saúde, beleza, serviços, etc.).
+Crie e gerencie a chave do Gemini no [Google AI Studio](https://aistudio.google.com/apikey). Respeite os limites de requisições e a política de uso da sua conta Google.
 
-## Places API (opcional)
+### Places API
 
-1. Google Cloud Console → ative **Places API (New)**
-2. Crie uma API key
-3. Coloque em `.env` como `GOOGLE_PLACES_API_KEY=`
+Para usar a Places API:
 
-## Dicas de prospecção
+1. Ative Places API (New) no Google Cloud.
+2. Crie uma chave de API.
+3. Configure `GOOGLE_PLACES_API_KEY` no `.env`.
 
-- Comece com cidades menores (menos concorrência de agências).
-- Foque nichos que vendem bem site + WhatsApp: clínicas, estética, advogados, oficinas.
-- Use `--max 20` primeiro para validar a cidade antes de varrer tudo.
-- Respeite a LGPD: use os dados para contato comercial legítimo e ofereça opt-out.
+O modo de pesquisa via Google Maps/Playwright permanece disponível sem essa chave, sujeito às mudanças da interface e às limitações do próprio Google Maps.
 
-## Observações
+## Atualização sem perder dados
 
-- O layout do Google Maps muda; se o scraper falhar, rode com `--no-headless` para ver o que acontece, ou use `--modo api`.
-- Não abuse de volume/velocidade no scraper (use `--delay`).
+As atualizações normais do código não exigem importar novamente o CRM nem recriar o ambiente virtual.
 
+Antes de atualizar:
 
-## Solução de problemas no Windows
+1. Feche o painel.
+2. Faça uma cópia de segurança de `data/abmsol_crm.sqlite3` e do arquivo `.env`.
+3. Atualize os arquivos de código do projeto.
+4. **Preserve** o banco SQLite, o `.env`, a pasta `.venv` e os arquivos de `output/`.
+5. Inicie novamente com `ABRIR_PAINEL.bat`.
 
-- Se aparecer erro `WinError 32` relacionado ao pip, feche outras janelas/terminais que estejam usando este projeto e execute `ABRIR_PAINEL.bat` novamente.
-- O iniciador verifica se o ambiente virtual está íntegro e recria `.venv` quando o pip está quebrado. Isso não apaga os arquivos da pasta `output/`.
-- O iniciador não atualiza o pip automaticamente, reduzindo conflitos de arquivos bloqueados no Windows.
+Não substitua o banco por uma cópia vazia ou por um banco incluído em outro pacote. As migrações da aplicação criam as tabelas auxiliares necessárias no banco existente.
 
+Se uma atualização alterar `requirements.txt`, pode ser necessário instalar ou atualizar dependências. Não apague `.venv` automaticamente; primeiro confira as instruções específicas da versão.
 
-## CRM integrado e inteligência Gemini
+## Como usar a análise contínua
 
-A versão atual inclui CRM local em SQLite, importação inicial do arquivo `data/crm_inicial_abmsol.xlsx`,
-captura sincronizada diretamente com o CRM, acompanhamento comercial, exportação e análise assistida pelo Gemini.
+Na aba **Inteligência Gemini**:
 
-### Ativar o Gemini
-1. Abra https://aistudio.google.com/apikey e crie uma chave.
-2. Abra o arquivo `.env` na pasta do projeto.
-3. Preencha `GEMINI_API_KEY=sua-chave`.
-4. Salve e reinicie o painel.
-5. Na aba **Inteligência Gemini**, escolha o escopo e analise em pequenos lotes para controlar o consumo.
+1. Defina a cidade ou selecione **Todas**.
+2. Escolha o tamanho do lote. O padrão conservador é **5 empresas**.
+3. Clique em **Preparar fila completa**.
+4. Confira os totais e clique em **Retomar / iniciar análise contínua**.
+5. Acompanhe o andamento na mesma tela.
+6. Use **Pausar processamento** para solicitar a pausa. A chamada que já estiver em andamento pode terminar antes da pausa ser efetivada.
 
-A análise usa apenas os dados cadastrados. Ela não comprova, por si só, qualidade real do site nem posição no Google.
-A pontuação é uma estimativa preliminar de potencial comercial, não uma métrica oficial de SEO.
-O banco de dados fica em `data/abmsol_crm.sqlite3`. Faça backups pela aba **Exportar / backup**.
-A importação do CRM consolidado ocorre automaticamente somente quando o banco ainda está vazio; os arquivos originais e a pasta `output/` são preservados.
+A fila padrão da campanha `abmsol_gemini_v2` dá prioridade aos leads que já possuem `analisado_em`; depois processa os leads ainda sem análise. A fila evita inserir duas vezes o mesmo lead na mesma campanha.
 
+### Ritmo inicial
 
-## Gemini contínuo v2
-1. Faça backup de `data/abmsol_crm.sqlite3` e do `.env` antes de atualizar.
-2. Atualize os arquivos do programa, mas mantenha o banco `data/abmsol_crm.sqlite3` e o `.env`.
-3. A nova versão cria as tabelas de fila e histórico automaticamente.
-4. Na aba Inteligência Gemini, clique em **Preparar fila completa** e depois em **Retomar / iniciar análise contínua**.
-5. A fila prioriza os leads que já tinham análise (131 no banco enviado) e depois os ainda não analisados (1.197).
-6. O progresso fica salvo no SQLite. Se o painel fechar, reabra e clique em **Retomar / iniciar análise contínua**.
-7. HTTP 408/429/500/502/503/504 recebe até três retentativas adicionais (espera crescente); falhas finais podem ser reencaminhadas pelo botão correspondente.
-8. Configuração conservadora: 5 sucessos por lote, 8 segundos entre chamadas e 90 segundos entre lotes. A cota do Google continua valendo.
+A configuração conservadora implementada é:
 
+- 5 análises bem-sucedidas por lote;
+- 8 segundos entre chamadas;
+- 90 segundos de pausa entre lotes;
+- até 3 retentativas adicionais para erros temporários reconhecidos.
 
-### Retentativas manuais na fila
-- Cada empresa em falha esgotada tem botão **Retentar** na própria linha.
-- É possível selecionar várias e usar **Retentar selecionadas**.
-- **Retentar todas as falhas** exige confirmação.
-- As ações reabrem a tarefa existente; não criam duplicatas. O registro anterior do erro permanece até a nova tentativa.
+Esses intervalos reduzem a velocidade de consumo, mas não garantem disponibilidade nem eliminam os limites de cota do Google. Os limites variam conforme modelo, projeto, conta e política do provedor.
+
+## Fila, retentativas e histórico
+
+### Retentativas automáticas
+
+O processador agenda novas tentativas para respostas HTTP temporárias reconhecidas: 408, 429, 500, 502, 503 e 504, além de falhas de conexão. A espera aumenta progressivamente, com limite máximo por intervalo. O limite configurado é de quatro tentativas totais: uma inicial e até três adicionais.
+
+Falhas que não se enquadram nesses casos, ou que esgotam as tentativas, ficam com status de falha para análise manual.
+
+### Retentativas manuais
+
+Na lista de falhas:
+
+- **Retentar:** reabre apenas a tarefa daquela empresa.
+- **Retentar selecionadas:** reabre somente as empresas marcadas.
+- **Retentar todas as falhas:** reabre todas as falhas esgotadas após confirmação.
+
+As ações reutilizam a tarefa existente, sem criar uma segunda linha para o mesmo lead na mesma campanha. O registro do erro é mantido até uma nova execução atualizar o estado.
+
+### Histórico de análises
+
+Antes de substituir o resultado atual de um lead, o processador grava uma cópia dos campos anteriores e o novo JSON retornado pelo Gemini na tabela `gemini_analysis_history`. Isso permite preservar versões anteriores das análises contínuas.
+
+## Arquivos e dados locais
+
+| Caminho | Finalidade |
+|---|---|
+| `app.py` | Interface Streamlit, CRM e integração das telas |
+| `gemini_worker.py` | Fila, processamento contínuo, retentativas e histórico |
+| `main.py` | Interface de linha de comando |
+| `src/` | Configurações, modelos, captura e exportação |
+| `data/categorias.json` | Grupos e categorias de pesquisa |
+| `data/abmsol_crm.sqlite3` | Banco local principal (criado na execução) |
+| `.env` | Chaves e configurações locais; não versionar |
+| `output/` | Arquivos de captura e exportações |
+
+O banco pode conter dados comerciais e de contato. Mantenha-o fora do repositório público e faça backups em local protegido.
+
+## Cuidados com os dados e a IA
+
+- Use os dados de contato para finalidades comerciais legítimas e respeite a LGPD.
+- Ofereça um meio simples para a pessoa não receber novos contatos.
+- Não publique chaves de API, banco de dados ou planilhas com dados pessoais.
+- Confirme informações antes de abordar uma empresa.
+- A IA deve distinguir fatos, hipóteses e informações ausentes.
+- Avaliações do Google indicam reputação percebida; não comprovam posição em resultados de busca.
+- A ABMSOL não deve prometer primeiro lugar no Google, rankings, vendas, prazos fixos ou resultados garantidos.
+- A oferta de Instagram básico limita-se à padronização do perfil, bio, links e destaques; não representa gestão contínua de conteúdo.
+
+## Solução de problemas
+
+### O painel não inicia
+
+- Confira a mensagem exibida no terminal.
+- Execute novamente `ABRIR_PAINEL.bat`.
+- Verifique se outro processo do projeto está utilizando a pasta ou o ambiente virtual.
+
+### Erro de dependência ou pip no Windows
+
+- Feche outras janelas que estejam usando o mesmo ambiente.
+- Execute novamente o iniciador.
+- Se o ambiente virtual estiver corrompido, faça backup dos dados locais antes de recriá-lo.
+
+### Gemini retorna HTTP 429
+
+A API sinalizou limite de requisições ou cota. Diminua o ritmo, aguarde a janela de recuperação e verifique os limites do projeto Google AI Studio/Google Cloud.
+
+### Gemini retorna HTTP 503 ou 500
+
+O serviço pode estar temporariamente indisponível. O processador agenda retentativas automáticas para esses códigos. Se as tentativas se esgotarem, utilize a retentativa individual ou em grupo depois de verificar o estado do serviço.
+
+### Uma empresa aparece como falha
+
+Abra os detalhes do erro na central Gemini. Erros de chave, configuração, resposta inválida ou dados incompatíveis podem exigir correção antes de retentar.
+
+### O progresso não se atualiza
+
+Use **Atualizar andamento** na tela Gemini. O progresso é lido do banco SQLite; o estado do processador e as tarefas ficam persistidos ali.
+
+## Histórico de versões
+
+Consulte [CHANGELOG.md](CHANGELOG.md) para o histórico consolidado de funcionalidades, correções e mudanças de operação.
