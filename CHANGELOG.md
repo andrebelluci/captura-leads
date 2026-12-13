@@ -1,0 +1,88 @@
+# Changelog — ABMSOL Captura de Leads
+
+Todas as mudanças relevantes do projeto são registradas neste arquivo. As datas abaixo indicam quando a alteração foi consolidada na documentação; etapas antigas sem registro de commit foram agrupadas como histórico anterior.
+
+O projeto segue o versionamento semântico como referência: mudanças de interface e documentação podem receber versões menores; mudanças incompatíveis de banco ou operação devem ser destacadas antes da publicação.
+
+## [2.1.0] — 2026-12-13
+
+### Adicionado
+- Ação **Retentar** individual para cada empresa com falha esgotada.
+- Seleção múltipla de falhas com ação **Retentar selecionadas**.
+- Ação **Retentar todas as falhas**, protegida por confirmação.
+- Consulta dedicada das tarefas com falha, incluindo empresa, cidade, quantidade de tentativas, mensagem de erro e data da última atualização.
+
+### Melhorado
+- Retentativas manuais reabrem a tarefa existente da campanha, em vez de inserir uma nova tarefa para o mesmo lead.
+- A tela Gemini concentra as ações operacionais e mantém a visualização principal de CRM e inteligência comercial separada.
+- Documentação de uso, atualização e recuperação de falhas.
+
+## [2.0.0] — 2026-12-13
+
+### Adicionado
+- Processador contínuo do Gemini em segundo plano, com fila persistida no SQLite.
+- Priorização de leads já analisados antes dos leads ainda sem análise, para permitir reavaliação da base existente primeiro.
+- Persistência de status da fila: pendente, em processamento, aguardando retentativa, concluída e falha.
+- Controles para preparar a fila, iniciar/retomar e pausar o processamento.
+- Indicadores de total na fila, concluídas, pendentes/aguardando, falhas esgotadas e tarefas em execução.
+- Histórico de versões das análises na tabela `gemini_analysis_history`, preservando os campos anteriores antes de substituir o resultado atual.
+- Registro do JSON novo retornado pelo Gemini para cada execução bem-sucedida do processador contínuo.
+- Retentativas automáticas para HTTP 408, 429, 500, 502, 503 e 504 e falhas de conexão, com espera progressiva e limite de até três retentativas adicionais.
+- Pausa entre chamadas e intervalo maior entre lotes para controlar o ritmo de consumo.
+- Recuperação de tarefas marcadas como em processamento quando o aplicativo reinicia.
+
+### Melhorado
+- A fila evita inserir novamente a mesma combinação de campanha e lead.
+- O progresso é gravado no banco, permitindo retomar após reiniciar o painel.
+- A análise comercial do Gemini passou a orientar a recomendação para o catálogo de serviços da ABMSOL e a exigir distinção entre evidências e dados ausentes.
+- A interface de processamento foi organizada como central operacional, mantendo os dados detalhados das empresas na tela principal.
+
+### Observações operacionais
+- O processador depende de o aplicativo estar aberto e o computador ligado; o banco preserva o progresso, mas não executa tarefas com o processo encerrado.
+- Os intervalos são configurações conservadoras, não garantias de disponibilidade ou de cota do Google.
+- O histórico guarda a versão anterior dos campos principais e o JSON da nova análise; não é um log completo de cada evento interno do Gemini.
+
+## [1.x] — Histórico consolidado anterior a 2026-12-13
+
+### Captura e pesquisa
+- Aplicação local para pesquisa de empresas por cidade e segmento.
+- Suporte a grupos de categorias configuráveis em `data/categorias.json`.
+- Captura pelo Google Maps com Playwright.
+- Modo alternativo de pesquisa por Google Places API.
+- Inclusão de negócios com e sem site identificado.
+- Exportação de capturas em CSV, XLSX e JSON, organizadas em `output/`.
+- Interface de linha de comando em `main.py` e scripts auxiliares PowerShell.
+
+### CRM e consolidação
+- Banco local SQLite para consolidar a base de empresas.
+- Importação inicial da planilha CRM quando o banco ainda está vazio.
+- Sincronização das novas capturas com o CRM.
+- Deduplicação de empresas usando identificadores e dados disponíveis.
+- Campos para status, prioridade, próxima ação, observações, origem e datas.
+- Exportação do CRM e rotinas de backup.
+
+### Inteligência comercial com Gemini
+- Integração com Google Gemini por chave configurada localmente em `.env`.
+- Análise individual e em lotes.
+- Geração de diagnóstico, pontuação preliminar, justificativa e mensagem de abordagem.
+- Registro da data da última análise.
+- Alertas e registro de falhas da API.
+
+### Interface e compatibilidade
+- Painel Streamlit com áreas separadas para captura, CRM, inteligência Gemini e exportação/backup.
+- Ajuste de compatibilidade do Streamlit: substituição de `use_container_width=True` por `width="stretch"` nas tabelas afetadas.
+- Melhorias no iniciador do Windows e orientações para recuperação de problemas com o ambiente virtual e pip.
+
+## Convenções para próximas versões
+
+Ao publicar uma mudança, registre:
+
+- **Data e versão**.
+- **Adicionado:** novas funcionalidades.
+- **Alterado:** mudanças de comportamento ou interface.
+- **Corrigido:** erros resolvidos.
+- **Segurança/privacidade:** alterações que afetem dados ou credenciais.
+- **Migração:** mudanças no SQLite, arquivos locais ou configuração.
+- **Operação:** se exige atualizar dependências, recriar ambiente ou executar algum passo manual.
+
+Nunca inclua neste arquivo chaves de API, dados de clientes, conteúdo do banco SQLite ou informações pessoais.
