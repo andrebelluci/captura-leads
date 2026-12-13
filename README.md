@@ -1,30 +1,40 @@
-# Captura de Leads (sem site)
+# Captura de Leads ABMSOL
 
-Sistema em Python para achar negócios locais no Google Maps/Places e filtrar quem **não tem site** — ideal para prospecção em São José do Rio Preto ou em cidades menores.
+Painel local para pesquisar empresas no Google Maps/Places e exportar os resultados. O projeto também mantém os comandos de terminal e os scripts PowerShell já existentes.
 
-## O que entrega
+## Começar pelo painel (Windows)
 
-Para cada lead: nome, telefone, WhatsApp (quando possível), endereço, avaliação, link do Maps e se tem site. Exporta **CSV**, **XLSX** e **JSON** em `output/`.
+1. Extraia a pasta do ZIP para um local permanente no computador.
+2. Dê dois cliques em **`ABRIR_PAINEL.bat`**.
+3. Na primeira execução, o programa cria o ambiente Python, instala as dependências e o Chromium do Playwright.
+4. O navegador abrirá o painel local. Escolha a cidade, os segmentos e clique em **Iniciar captura**.
 
-## Dois modos
+Na primeira execução, mantenha a janela preta aberta enquanto usa o painel. Para encerrar, feche a janela do terminal.
 
-| Modo | Como | Precisa de chave? |
-|------|------|-------------------|
-| `scraper` (padrão) | Playwright no Google Maps | Não |
-| `api` | Google Places API (New) | Sim (`GOOGLE_PLACES_API_KEY`) |
+Se o Windows bloquear a execução do script, clique com o botão direito em `ABRIR_PAINEL.bat` e escolha abrir. O iniciador usa PowerShell com política de execução restrita apenas para esse processo.
 
-## Setup (Windows)
+## O que o painel oferece
 
-```powershell
-cd d:\andre\Projetos\www\captura-leads
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install -r requirements.txt
-python -m playwright install chromium
-copy .env.example .env
-```
+- Busca em vários segmentos em uma única execução.
+- Pesquisa por Google Maps (Playwright) ou Places API (se houver chave configurada).
+- Inclusão de negócios com e sem site identificado.
+- Tabela de conferência e indicadores da captura.
+- Exportação automática em CSV, XLSX e JSON para `output/`.
+- Arquivos organizados por cidade.
 
-## Uso
+**Importante:** site vazio ou não identificado não prova que a empresa não tenha site. A ferramenta registra o que a fonte encontrou; a validação comercial deve ser feita antes da abordagem.
+
+## Configuração opcional da Places API
+
+O modo Google Maps funciona sem chave, usando Playwright. Para usar a Places API:
+
+1. Ative Places API (New) no Google Cloud.
+2. Configure `GOOGLE_PLACES_API_KEY` no arquivo `.env`.
+3. Não compartilhe nem envie seu `.env`; ele contém credenciais locais.
+
+## Uso pelo terminal (alternativa)
+
+
 
 ```powershell
 # Rio Preto, grupo saúde, só quem não tem site
@@ -67,3 +77,28 @@ Edite `data/categorias.json` para montar packs (saúde, beleza, serviços, etc.)
 
 - O layout do Google Maps muda; se o scraper falhar, rode com `--no-headless` para ver o que acontece, ou use `--modo api`.
 - Não abuse de volume/velocidade no scraper (use `--delay`).
+
+
+## Solução de problemas no Windows
+
+- Se aparecer erro `WinError 32` relacionado ao pip, feche outras janelas/terminais que estejam usando este projeto e execute `ABRIR_PAINEL.bat` novamente.
+- O iniciador verifica se o ambiente virtual está íntegro e recria `.venv` quando o pip está quebrado. Isso não apaga os arquivos da pasta `output/`.
+- O iniciador não atualiza o pip automaticamente, reduzindo conflitos de arquivos bloqueados no Windows.
+
+
+## CRM integrado e inteligência Gemini
+
+A versão atual inclui CRM local em SQLite, importação inicial do arquivo `data/crm_inicial_abmsol.xlsx`,
+captura sincronizada diretamente com o CRM, acompanhamento comercial, exportação e análise assistida pelo Gemini.
+
+### Ativar o Gemini
+1. Abra https://aistudio.google.com/apikey e crie uma chave.
+2. Abra o arquivo `.env` na pasta do projeto.
+3. Preencha `GEMINI_API_KEY=sua-chave`.
+4. Salve e reinicie o painel.
+5. Na aba **Inteligência Gemini**, escolha o escopo e analise em pequenos lotes para controlar o consumo.
+
+A análise usa apenas os dados cadastrados. Ela não comprova, por si só, qualidade real do site nem posição no Google.
+A pontuação é uma estimativa preliminar de potencial comercial, não uma métrica oficial de SEO.
+O banco de dados fica em `data/abmsol_crm.sqlite3`. Faça backups pela aba **Exportar / backup**.
+A importação do CRM consolidado ocorre automaticamente somente quando o banco ainda está vazio; os arquivos originais e a pasta `output/` são preservados.

@@ -6,7 +6,6 @@ __pycache__/
 .pytest_cache/
 output/*
 !output/.gitkeep
-data/cache/
+data/abmsol_crm.sqlite3
 *.log
 .DS_Store
-*.ps1
