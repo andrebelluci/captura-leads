@@ -17,7 +17,7 @@ from dotenv import load_dotenv
 from src.config import OUTPUT_DIR, list_grupos, load_categorias, load_settings
 from src.exporter import dedupe_leads, export_leads
 from src.models import SearchConfig
-from gemini_worker import build_queue, get_queue_status, start_worker, pause_worker, retry_failed, retry_one, retry_selected, get_recent_jobs, get_failed_jobs\nfrom site_audit import run_site_audit, get_site_audits
+from gemini_worker import build_queue, get_queue_status, start_worker, pause_worker, retry_failed, retry_one, retry_selected, get_recent_jobs, get_failed_jobs\nfrom site_audit import run_site_audit, run_presence_audit, get_site_audits
 
 BASE_DIR = Path(__file__).resolve().parent
 DB_PATH = BASE_DIR / "data" / "abmsol_crm.sqlite3"
@@ -446,7 +446,17 @@ with tabs[1]:
             elif not audit_api_key:
                 st.warning("Configure GEMINI_API_KEY no .env para habilitar a auditoria.")
         else:
-            st.warning("Esta empresa não possui site cadastrado. A auditoria visual está indisponível até que um endereço seja informado. A ausência de site no cadastro não prova que a empresa não tenha um.")
+            st.warning("Esta empresa não possui site cadastrado. A ausência de site no cadastro não prova que ela não tenha um.")
+            if st.button("Avaliar presença cadastrada", key=f"run_presence_audit_{selected_id}", disabled=not bool(audit_api_key)):
+                try:
+                    with st.spinner("Analisando os dados de presença já cadastrados no CRM..."):
+                        run_presence_audit(DB_PATH, selected.to_dict(), audit_api_key, audit_model)
+                    st.success("Avaliação preliminar salva. Ela usa somente os dados cadastrados; não é uma pesquisa externa.")
+                    st.rerun()
+                except Exception as exc:
+                    st.error(f"Não foi possível concluir a avaliação: {exc}")
+            if not audit_api_key:
+                st.warning("Configure GEMINI_API_KEY no .env para habilitar a avaliação.")
         audits = get_site_audits(DB_PATH, selected_id)
         if audits:
             st.markdown("**Histórico de auditorias**")
@@ -454,11 +464,15 @@ with tabs[1]:
             chosen_audit_label = st.selectbox("Versão da auditoria", list(audit_options), key=f"audit_version_{selected_id}")
             chosen_audit = audit_options[chosen_audit_label]
             audit_result = chosen_audit["result"]
-            left, right = st.columns(2)
-            with left:
-                st.image(chosen_audit["desktop_screenshot"], caption="Captura desktop", width="stretch")
-            with right:
-                st.image(chosen_audit["mobile_screenshot"], caption="Captura mobile", width="stretch")
+            if chosen_audit["desktop_screenshot"] and Path(chosen_audit["desktop_screenshot"]).exists():
+                left, right = st.columns(2)
+                with left:
+                    st.image(chosen_audit["desktop_screenshot"], caption="Captura desktop", width="stretch")
+                with right:
+                    if chosen_audit["mobile_screenshot"] and Path(chosen_audit["mobile_screenshot"]).exists():
+                        st.image(chosen_audit["mobile_screenshot"], caption="Captura mobile", width="stretch")
+            elif not chosen_audit["site_url"]:
+                st.info("Avaliação preliminar baseada apenas nos dados cadastrados no CRM. Não houve auditoria visual nem consulta externa.")
             st.markdown("**Resumo**")
             st.write(audit_result.get("resumo", "Sem resumo retornado."))
             st.markdown("**Pontos fortes**")
