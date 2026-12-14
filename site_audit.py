@@ -66,8 +66,8 @@ def _safe_route(route):
 
 def _image_part(path: Path) -> dict:
     return {
-        "inline_data": {
-            "mime_type": "image/png",
+        "inlineData": {
+            "mimeType": "image/png",
             "data": base64.b64encode(path.read_bytes()).decode("ascii"),
         }
     }
@@ -208,6 +208,59 @@ Dados extraídos: {json.dumps(page_data, ensure_ascii=False)}
             str(desktop_path), str(mobile_path)
         ))
     return audit
+
+
+def run_presence_audit(db_path: Path, lead: dict, api_key: str, model: str) -> dict:
+    """Create a preliminary no-website assessment using CRM evidence only."""
+    stamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    prompt = f"""Você é analista de presença digital da ABMSOL.
+Esta empresa não tem site cadastrado no CRM. Não presuma que ela não tenha site: trate como 'não identificado no cadastro'.
+Avalie somente os dados abaixo. Não afirme que pesquisou Google, redes sociais ou respostas de IA.
+Explique o que já é possível observar e o que precisa de verificação manual.
+Considere nome, segmento, cidade, telefone, perfil Google/Maps, nota e volume de avaliações.
+Retorne JSON válido com:
+resumo (até 100 palavras), pontos_fortes (lista), oportunidades (lista),
+presenca_cadastrada (objeto com perfil_google, telefone, avaliacao_google, numero_avaliacoes),
+dados_nao_verificados (lista), servicos_abmsol_sugeridos (lista limitada ao catálogo ABMSOL),
+abordagem_comercial (até 80 palavras).
+Empresa: {lead.get('empresa')}
+Cidade: {lead.get('cidade')}
+Segmento: {lead.get('segmento')}
+Telefone: {lead.get('telefone')}
+Perfil Google/Maps: {lead.get('perfil_google')}
+Nota Google: {lead.get('avaliacao_google')}
+Número de avaliações: {lead.get('numero_avaliacoes')}
+Observações: {lead.get('observacoes')}
+"""
+    api_url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+    response = requests.post(api_url, params={"key": api_key}, json={
+        "contents": [{"parts": [{"text": prompt}]}],
+        "generationConfig": {"temperature": 0.2, "responseMimeType": "application/json"},
+    }, timeout=90)
+    if response.status_code != 200:
+        try:
+            message = response.json().get("error", {}).get("message", response.text)
+        except Exception:
+            message = response.text
+        raise RuntimeError(f"Gemini HTTP {response.status_code}: {str(message)[:1200]}")
+    result = json.loads(response.json()["candidates"][0]["content"]["parts"][0]["text"])
+    page_data = {
+        "empresa": lead.get("empresa"), "cidade": lead.get("cidade"),
+        "segmento": lead.get("segmento"), "telefone": lead.get("telefone"),
+        "perfil_google": lead.get("perfil_google"), "avaliacao_google": lead.get("avaliacao_google"),
+        "numero_avaliacoes": lead.get("numero_avaliacoes"),
+        "observacao": "Análise baseada apenas nos dados já cadastrados; não houve navegação externa."
+    }
+    with sqlite3.connect(str(db_path), timeout=30) as con:
+        con.execute("""INSERT INTO site_audit_history
+          (lead_id,audited_at,site_url,final_url,http_status,model,result_json,page_data_json,desktop_screenshot,mobile_screenshot)
+          VALUES(?,?,?,?,?,?,?,?,?,?)""", (
+            int(lead["id"]), stamp, "", "", None, model,
+            json.dumps(result, ensure_ascii=False), json.dumps(page_data, ensure_ascii=False), "", ""
+        ))
+    return {"url": "", "final_url": "", "http_status": None, "captured_at": stamp,
+            "desktop_screenshot": "", "mobile_screenshot": "", "page_data": page_data,
+            "result": result, "model": model}
 
 
 def get_site_audits(db_path: Path, lead_id: int) -> list[dict]:
