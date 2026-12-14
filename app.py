@@ -209,8 +209,15 @@ def find_existing(con, row: dict):
 
 def upsert_lead(row: dict) -> tuple[int, bool]:
     mapping = {
-        "empresa": ["empresa", "nome"],
+        "empresa": ["empresa", "nome", "nome fantasia"],
         "cidade": ["cidade"],
+        "cnpj": ["cnpj"],
+        "razao_social": ["razão social", "razao social"],
+        "nome_fantasia": ["nome fantasia"],
+        "endereco": ["endereço", "endereco"],
+        "email_publico": ["e-mail público", "email publico", "email"],
+        "cnae_principal": ["atividade principal", "cnae principal"],
+        "situacao_cadastral": ["situação cadastral", "situacao cadastral"],
         "segmento": ["segmento", "categoria"],
         "telefone": ["telefone / whatsapp", "telefone", "whatsapp"],
         "site": ["site atual", "website", "site"],
@@ -301,8 +308,8 @@ def get_leads(search: str = "", city: str = "", segment: str = "", status: str =
     query = "SELECT * FROM leads WHERE 1=1"
     args = []
     if search:
-        query += " AND (empresa LIKE ? OR telefone LIKE ? OR site LIKE ?)"
-        args += [f"%{search}%"] * 3
+        query += " AND (empresa LIKE ? OR telefone LIKE ? OR site LIKE ? OR cnpj LIKE ? OR razao_social LIKE ?)"
+        args += [f"%{search}%"] * 5
     if city and city != "Todas":
         query += " AND cidade=?"
         args.append(city)
@@ -544,7 +551,7 @@ with tabs[1]:
     leads_df = get_leads(search, city_filter, segment_filter, status_filter)
     st.caption(f"{len(leads_df)} empresas encontradas")
     if not leads_df.empty:
-        display_cols = ["id", "empresa", "cidade", "segmento", "telefone", "site", "avaliacao_google",
+        display_cols = ["id", "empresa", "cnpj", "cidade", "segmento", "telefone", "site", "avaliacao_google",
                         "numero_avaliacoes", "score_ia", "prioridade", "status", "proxima_acao"]
         st.dataframe(leads_df[display_cols], width='stretch', hide_index=True)
         options = {f'{r["id"]} — {r["empresa"]} ({r["cidade"]})': int(r["id"])
