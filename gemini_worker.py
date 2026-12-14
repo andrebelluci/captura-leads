@@ -39,10 +39,10 @@ def _duration_seconds(value):
     if not value: return 0
     value=str(value).strip()
     # API RetryInfo commonly uses protobuf durations, e.g. 12900s.
-    m=re.fullmatch(r"(\\d+(?:\\.\\d+)?)s",value)
+    m=re.fullmatch(r"(\d+(?:\\.\d+)?)s",value)
     if m: return float(m.group(1))
     total=0.0
-    for amount,unit in re.findall(r"(\\d+(?:\\.\\d+)?)\\s*(h|m|s)",value,flags=re.I):
+    for amount,unit in re.findall(r"(\d+(?:\\.\d+)?)\s*(h|m|s)",value,flags=re.I):
         total += float(amount)*({"h":3600,"m":60,"s":1}[unit.lower()])
     return total
 
@@ -63,7 +63,7 @@ def _retry_delay(response,payload,message):
             if seconds: return seconds
     except Exception:
         pass
-    match=re.search(r"Please retry in\\s+([0-9hms. ]+)",message or "",flags=re.I)
+    match=re.search(r"Please retry in\s+([0-9hms. ]+)",message or "",flags=re.I)
     if match:
         seconds=_duration_seconds(match.group(1))
         if seconds: return seconds
