@@ -522,7 +522,17 @@ with tabs[3]:
         m4.metric("Falhas esgotadas", failed_q)
         if total_q:
             st.progress(min(completed / total_q, 1.0), text=f"{completed} de {total_q} concluídas")
-        st.caption(f"Estado do processador: {qstatus.get('worker_state','idle')} · Em execução: {running_q}")
+        worker_state = qstatus.get("worker_state", "idle")
+        st.caption(f"Estado do processador: {worker_state} · Em execução: {running_q}")
+        if worker_state == "quota_wait":
+            resume_epoch = qstatus.get("retry_until_epoch", 0)
+            if resume_epoch:
+                resume_at = datetime.fromtimestamp(resume_epoch).strftime("%d/%m/%Y às %H:%M:%S")
+                st.warning(f"Cota do Gemini atingida. A fila está pausada automaticamente e será retomada após {resume_at}. Não use retentativas manuais para esse caso.")
+            else:
+                st.warning("Cota do Gemini atingida. A fila está em pausa global para evitar novas chamadas e consumo de tentativas.")
+        elif qstatus.get("worker_message"):
+            st.info(qstatus["worker_message"])
 
         failed_jobs = get_failed_jobs(DB_PATH, campaign_id="abmsol_gemini_v2")
         if failed_jobs:
