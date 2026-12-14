@@ -218,6 +218,7 @@ A empresa está sem URL de site cadastrada no CRM. Isso NÃO significa que ela n
 Use exclusivamente os dados fornecidos. Não pesquise nem diga que pesquisou Google, Maps, redes sociais, concorrentes ou respostas de IA.
 Separe fatos cadastrados, lacunas do cadastro e hipóteses. Não transforme dado ausente em defeito confirmado da empresa.
 Nota e quantidade de avaliações são apenas métricas de reputação informadas pelo CRM. Você pode descrevê-las literalmente como dados cadastrados, mas NÃO pode inferir nem afirmar "forte presença local", "relevância local", "autoridade local", "popularidade", visibilidade, posicionamento, liderança ou capacidade de atrair/converter clientes. Não use essas expressões nem equivalentes sem evidência externa específica — e esta avaliação não tem evidência externa.
+IMPORTANTE SOBRE NÚMEROS: não reescreva, arredonde, divida, converta nem estime valores numéricos do CRM. Para evitar erros de transcrição, NÃO repita a quantidade de avaliações em resumo, pontos fortes ou abordagem comercial; refira-se apenas a "quantidade de avaliações informada no CRM". A interface exibirá os valores originais separadamente, diretamente do cadastro.
 Se telefone ou perfil Google estiverem vazios, descreva apenas como 'não informado no CRM'.
 Não recomende tráfego pago, gestão de redes sociais, automação de marketing ou qualquer serviço fora deste catálogo EXATO:
 Criação de sites; Presença no Google e nas IAs; Sistemas sob medida; Suporte de TI; Plano mensal; Instagram básico.
@@ -284,6 +285,7 @@ Observações: {lead.get('observacoes')}
     }
     result["resumo"] = str(result.get("resumo") or "Avaliação preliminar sem resumo retornado pelo modelo.")
     result["abordagem_comercial"] = str(result.get("abordagem_comercial") or "")
+    # Do not trust model-generated transcription of CRM metrics. Keep exact source values in structured data.
     page_data = {
         "empresa": lead.get("empresa"), "cidade": lead.get("cidade"),
         "segmento": lead.get("segmento"), "telefone": lead.get("telefone"),
