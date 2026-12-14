@@ -17,7 +17,8 @@ from dotenv import load_dotenv
 from src.config import OUTPUT_DIR, list_grupos, load_categorias, load_settings
 from src.exporter import dedupe_leads, export_leads
 from src.models import SearchConfig
-from gemini_worker import build_queue, get_queue_status, start_worker, pause_worker, retry_failed, retry_one, retry_selected, get_recent_jobs, get_failed_jobs\nfrom site_audit import run_site_audit, run_presence_audit, get_site_audits
+from gemini_worker import build_queue, get_queue_status, start_worker, pause_worker, retry_failed, retry_one, retry_selected, get_recent_jobs, get_failed_jobs
+from site_audit import run_site_audit, run_presence_audit, get_site_audits
 
 BASE_DIR = Path(__file__).resolve().parent
 DB_PATH = BASE_DIR / "data" / "abmsol_crm.sqlite3"
