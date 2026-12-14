@@ -539,11 +539,10 @@ with tabs[1]:
                     st.write(f"• {item}")
             with st.expander("Dados cadastrados / dados técnicos"):
                 if is_preliminary:
-                    st.dataframe(pd.DataFrame(
-                        [{"Campo": k.replace("_", " ").title(),
-                          "Valor": ("Não informado no CRM" if v in (None, "") else str(v))}
-                         for k, v in chosen_audit["page_data"].items()]),
-                        width="stretch", hide_index=True)
+                    for field_name, field_value in chosen_audit["page_data"].items():
+                        label = field_name.replace("_", " ").title()
+                        display_value = "Não informado no CRM" if field_value in (None, "") else str(field_value)
+                        st.markdown(f"**{label}:** {display_value}")
                 else:
                     st.json(chosen_audit["page_data"])
             if chosen_audit["http_status"] is None:
