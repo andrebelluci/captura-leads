@@ -19,6 +19,8 @@ from src.exporter import dedupe_leads, export_leads
 from src.models import SearchConfig
 from gemini_worker import build_queue, get_queue_status, start_worker, pause_worker, retry_failed, retry_one, retry_selected, get_recent_jobs, get_failed_jobs
 from site_audit import run_site_audit, run_presence_audit, get_site_audits
+from src.enrichment import lookup_cnpj
+from urllib.parse import quote_plus
 
 BASE_DIR = Path(__file__).resolve().parent
 DB_PATH = BASE_DIR / "data" / "abmsol_crm.sqlite3"
@@ -83,6 +85,41 @@ def init_db() -> None:
         """)
         con.execute("CREATE INDEX IF NOT EXISTS idx_leads_empresa ON leads(empresa)")
         con.execute("CREATE INDEX IF NOT EXISTS idx_leads_place_id ON leads(place_id)")
+        # Additive migrations: preserve every existing lead and its analysis history.
+        enrichment_columns = {
+            "cnpj": "TEXT DEFAULT ''",
+            "razao_social": "TEXT DEFAULT ''",
+            "nome_fantasia": "TEXT DEFAULT ''",
+            "endereco": "TEXT DEFAULT ''",
+            "email_publico": "TEXT DEFAULT ''",
+            "cnae_principal": "TEXT DEFAULT ''",
+            "situacao_cadastral": "TEXT DEFAULT ''",
+            "qsa_json": "TEXT DEFAULT '[]'",
+            "cnpj_source": "TEXT DEFAULT ''",
+            "cnpj_checked_at": "TEXT DEFAULT ''",
+            "owner_name": "TEXT DEFAULT ''",
+            "owner_role": "TEXT DEFAULT ''",
+            "owner_professional_phone": "TEXT DEFAULT ''",
+            "owner_professional_email": "TEXT DEFAULT ''",
+            "owner_contact_source": "TEXT DEFAULT ''",
+            "owner_contact_verified_at": "TEXT DEFAULT ''"
+        }
+        existing_columns = {row["name"] for row in con.execute("PRAGMA table_info(leads)")}
+        for column, declaration in enrichment_columns.items():
+            if column not in existing_columns:
+                con.execute(f"ALTER TABLE leads ADD COLUMN {column} {declaration}")
+        con.execute("""
+        CREATE TABLE IF NOT EXISTS lead_enrichment_history (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            lead_id INTEGER NOT NULL,
+            checked_at TEXT NOT NULL,
+            provider TEXT NOT NULL,
+            cnpj TEXT DEFAULT '',
+            result_json TEXT NOT NULL DEFAULT '{}',
+            applied_fields_json TEXT NOT NULL DEFAULT '[]'
+        )
+        """)
+        con.execute("CREATE INDEX IF NOT EXISTS idx_lead_enrichment_history ON lead_enrichment_history(lead_id,id)")
         con.execute("""
         CREATE TABLE IF NOT EXISTS site_audit_history (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -286,6 +323,64 @@ def update_crm(lead_id: int, status: str, next_action: str, notes: str, priority
                        WHERE id=?""", (status, next_action, notes, priority, now_text(), lead_id))
 
 
+def update_lead_profile(lead_id: int, values: dict) -> None:
+    allowed = {
+        "cnpj", "razao_social", "nome_fantasia", "empresa", "telefone", "site",
+        "perfil_google", "endereco", "email_publico", "cnae_principal",
+        "situacao_cadastral", "owner_name", "owner_role",
+        "owner_professional_phone", "owner_professional_email",
+        "owner_contact_source", "observacoes"
+    }
+    updates = {key: clean(value) for key, value in values.items() if key in allowed}
+    if not updates:
+        return
+    updates["atualizado_em"] = now_text()
+    assignments = ", ".join(f"{key}=?" for key in updates)
+    with db() as con:
+        con.execute(f"UPDATE leads SET {assignments} WHERE id=?",
+                    (*updates.values(), int(lead_id)))
+
+
+def apply_cnpj_enrichment(lead_id: int, result: dict) -> list[str]:
+    mapping = {
+        "cnpj": "cnpj",
+        "razao_social": "razao_social",
+        "nome_fantasia": "nome_fantasia",
+        "telefone_publico": "telefone",
+        "endereco": "endereco",
+        "email_publico": "email_publico",
+        "cnae_principal": "cnae_principal",
+        "situacao_cadastral": "situacao_cadastral",
+    }
+    with db() as con:
+        row = con.execute("SELECT * FROM leads WHERE id=?", (int(lead_id),)).fetchone()
+        if not row:
+            raise ValueError("Empresa não encontrada no CRM.")
+        updates = {}
+        applied = []
+        for source_key, target_key in mapping.items():
+            new_value = clean(result.get(source_key))
+            if new_value and not clean(row[target_key]):
+                updates[target_key] = new_value
+                applied.append(target_key)
+        updates["qsa_json"] = json.dumps(result.get("qsa", []), ensure_ascii=False)
+        updates["cnpj_source"] = clean(result.get("fonte"))
+        updates["cnpj_checked_at"] = clean(result.get("consultado_em"))
+        updates["atualizado_em"] = now_text()
+        assignments = ", ".join(f"{key}=?" for key in updates)
+        con.execute(f"UPDATE leads SET {assignments} WHERE id=?",
+                    (*updates.values(), int(lead_id)))
+        con.execute("""INSERT INTO lead_enrichment_history
+            (lead_id,checked_at,provider,cnpj,result_json,applied_fields_json)
+            VALUES(?,?,?,?,?,?)""", (
+                int(lead_id), clean(result.get("consultado_em")),
+                "BrasilAPI / dados públicos de CNPJ", clean(result.get("cnpj")),
+                json.dumps(result, ensure_ascii=False),
+                json.dumps(applied, ensure_ascii=False)
+            ))
+    return applied
+
+
 def gemini_analyze(lead: dict) -> dict:
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip()
@@ -402,6 +497,33 @@ with tabs[1]:
         selected_id = options[selected_label]
         selected = leads_df[leads_df["id"] == selected_id].iloc[0]
         with st.form("edit_lead_form"):
+            st.markdown("**Dados comerciais e cadastrais**")
+            cnpj_col, legal_col = st.columns(2)
+            profile_cnpj = cnpj_col.text_input("CNPJ", value=clean(selected.get("cnpj", "")))
+            profile_legal = legal_col.text_input("Razão social", value=clean(selected.get("razao_social", "")))
+            name_col, status_col = st.columns(2)
+            profile_trade_name = name_col.text_input("Nome fantasia", value=clean(selected.get("nome_fantasia", "")))
+            profile_company = status_col.text_input("Nome de exibição", value=clean(selected["empresa"]))
+            phone_col, site_col = st.columns(2)
+            profile_phone = phone_col.text_input("Telefone comercial", value=clean(selected["telefone"]))
+            profile_site = site_col.text_input("Site oficial", value=clean(selected["site"]))
+            maps_col, email_col = st.columns(2)
+            profile_maps = maps_col.text_input("Perfil Google / Maps", value=clean(selected["perfil_google"]))
+            profile_email = email_col.text_input("E-mail público da empresa", value=clean(selected.get("email_publico", "")))
+            profile_address = st.text_input("Endereço", value=clean(selected.get("endereco", "")))
+            cnae_col, legal_status_col = st.columns(2)
+            profile_cnae = cnae_col.text_input("Atividade principal (CNAE)", value=clean(selected.get("cnae_principal", "")))
+            profile_legal_status = legal_status_col.text_input("Situação cadastral CNPJ", value=clean(selected.get("situacao_cadastral", "")))
+            st.markdown("**Responsável / contato profissional**")
+            owner_col, role_col = st.columns(2)
+            profile_owner = owner_col.text_input("Nome do sócio ou responsável", value=clean(selected.get("owner_name", "")))
+            profile_owner_role = role_col.text_input("Qualificação / cargo", value=clean(selected.get("owner_role", "")))
+            owner_phone_col, owner_email_col = st.columns(2)
+            profile_owner_phone = owner_phone_col.text_input("Telefone profissional público do responsável", value=clean(selected.get("owner_professional_phone", "")))
+            profile_owner_email = owner_email_col.text_input("E-mail profissional público do responsável", value=clean(selected.get("owner_professional_email", "")))
+            profile_owner_source = st.text_input("Fonte do contato do responsável", value=clean(selected.get("owner_contact_source", "")))
+            st.caption("Não registre telefones pessoais privados obtidos sem autorização. Prefira canais publicados para contato profissional.")
+            st.divider()
             c1, c2 = st.columns(2)
             new_status = c1.selectbox("Status", ["Novo", "Pesquisar", "Qualificado", "Contato iniciado",
                                                   "Aguardando resposta", "Reunião", "Proposta", "Cliente",
@@ -417,12 +539,101 @@ with tabs[1]:
             new_notes = st.text_area("Observações e histórico", value=clean(selected["observacoes"]))
             if st.form_submit_button("Salvar alterações", type="primary"):
                 update_crm(selected_id, new_status, new_action, new_notes, new_priority)
-                st.success("Cadastro atualizado.")
+                update_lead_profile(selected_id, {
+                    "cnpj": profile_cnpj, "razao_social": profile_legal,
+                    "nome_fantasia": profile_trade_name, "empresa": profile_company,
+                    "telefone": profile_phone, "site": profile_site,
+                    "perfil_google": profile_maps, "email_publico": profile_email,
+                    "endereco": profile_address, "cnae_principal": profile_cnae,
+                    "situacao_cadastral": profile_legal_status,
+                    "owner_name": profile_owner, "owner_role": profile_owner_role,
+                    "owner_professional_phone": profile_owner_phone,
+                    "owner_professional_email": profile_owner_email,
+                    "owner_contact_source": profile_owner_source,
+                    "observacoes": new_notes
+                })
+                st.success("Cadastro e contatos atualizados.")
                 st.rerun()
         if clean(selected["diagnostico_ia"]):
             st.markdown("**Último diagnóstico Gemini**")
             st.write(selected["diagnostico_ia"])
             st.write("Mensagem sugerida:", selected["mensagem_ia"])
+
+        st.divider()
+        st.markdown("### Enriquecimento cadastral por CNPJ")
+        st.caption("Consulta dados públicos de empresa e quadro societário a partir do CNPJ. A consulta não localiza uma empresa apenas pelo nome e não fornece telefone pessoal dos sócios.")
+        cnpj_lookup_value = st.text_input(
+            "CNPJ para consulta",
+            value=clean(selected.get("cnpj", "")),
+            key=f"cnpj_lookup_value_{selected_id}"
+        )
+        search_col, official_col = st.columns(2)
+        if search_col.button("Consultar CNPJ", key=f"lookup_cnpj_{selected_id}"):
+            try:
+                with st.spinner("Consultando dados públicos de CNPJ..."):
+                    lookup_result = lookup_cnpj(cnpj_lookup_value)
+                st.session_state[f"cnpj_result_{selected_id}"] = lookup_result
+                st.success("Consulta concluída. Confira os dados antes de aplicá-los.")
+            except Exception as exc:
+                st.error(f"Não foi possível consultar o CNPJ: {exc}")
+        search_query = quote_plus(f"{clean(selected['empresa'])} {clean(selected['cidade'])} CNPJ")
+        official_col.markdown(
+            f"[Pesquisar CNPJ pelo nome no Google](https://www.google.com/search?q={search_query})"
+        )
+        pending_cnpj = st.session_state.get(f"cnpj_result_{selected_id}")
+        if pending_cnpj:
+            st.markdown("**Resultado da consulta — confira antes de gravar**")
+            preview = [
+                ("CNPJ", pending_cnpj.get("cnpj")),
+                ("Razão social", pending_cnpj.get("razao_social")),
+                ("Nome fantasia", pending_cnpj.get("nome_fantasia")),
+                ("Situação cadastral", pending_cnpj.get("situacao_cadastral")),
+                ("Telefone público cadastrado", pending_cnpj.get("telefone_publico")),
+                ("E-mail público cadastrado", pending_cnpj.get("email_publico")),
+                ("Endereço cadastrado", pending_cnpj.get("endereco")),
+                ("Atividade principal", pending_cnpj.get("cnae_principal")),
+            ]
+            for label, value in preview:
+                st.write(f"**{label}:** {value or 'Não informado pela fonte'}")
+            qsa_preview = pending_cnpj.get("qsa", [])
+            st.markdown("**Quadro societário informado na fonte**")
+            if qsa_preview:
+                for partner in qsa_preview:
+                    line = partner.get("nome", "Nome não informado")
+                    if partner.get("qualificacao"):
+                        line += f" — {partner['qualificacao']}"
+                    if partner.get("data_entrada"):
+                        line += f" · desde {partner['data_entrada']}"
+                    st.write(f"• {line}")
+            else:
+                st.info("A fonte não retornou participantes do QSA.")
+            st.caption(f"Fonte: {pending_cnpj.get('fonte')} · Consulta: {pending_cnpj.get('consultado_em')}. Os dados podem ter defasagem.")
+            if st.button("Aplicar somente campos vazios do CRM", type="primary", key=f"apply_cnpj_{selected_id}"):
+                try:
+                    applied = apply_cnpj_enrichment(selected_id, pending_cnpj)
+                    st.session_state.pop(f"cnpj_result_{selected_id}", None)
+                    st.success(
+                        "Dados aplicados: " + (", ".join(applied) if applied else
+                        "nenhum campo vazio precisou ser preenchido; o QSA e a consulta foram registrados.")
+                    )
+                    st.rerun()
+                except Exception as exc:
+                    st.error(f"Não foi possível salvar os dados: {exc}")
+        with st.expander("Quadro societário e histórico de consultas"):
+            stored_qsa = selected.get("qsa_json", "[]")
+            try:
+                qsa_items = json.loads(stored_qsa or "[]")
+            except (TypeError, ValueError):
+                qsa_items = []
+            if qsa_items:
+                for partner in qsa_items:
+                    st.write(f"**{partner.get('nome','Nome não informado')}** — {partner.get('qualificacao','Qualificação não informada')}")
+            else:
+                st.info("Nenhum quadro societário consultado ainda.")
+            st.caption(
+                f"Fonte CNPJ: {clean(selected.get('cnpj_source','')) or 'Não consultada'} · "
+                f"Última consulta: {clean(selected.get('cnpj_checked_at','')) or '—'}"
+            )
 
         st.divider()
         st.markdown("### Auditoria digital do site")
