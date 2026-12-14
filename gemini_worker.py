@@ -264,8 +264,12 @@ def start_worker(path,key,model,campaign_id="abmsol_gemini_v2",batch_size=5):
       if _thread is not None and _thread.is_alive(): return False
       with db(path) as c:
         c.execute("UPDATE gemini_analysis_queue SET status='pending',updated_at=? WHERE campaign_id=? AND status='processing'",(now(),campaign_id))
-        state=c.execute("SELECT state FROM gemini_worker_control WHERE id=1").fetchone()["state"]
-        if state not in ("quota_wait","pause_requested"):
+        control=c.execute("SELECT state,retry_until_epoch FROM gemini_worker_control WHERE id=1").fetchone()
+        state=control["state"]
+        retry_until=float(control["retry_until_epoch"] or 0)
+        if retry_until > time.time():
+            _control(c,"quota_wait",f"Cota do Gemini: retomada prevista para {datetime.fromtimestamp(retry_until).strftime('%d/%m/%Y %H:%M:%S')}",retry_until)
+        elif state not in ("quota_wait","pause_requested"):
             _control(c,"running","Processador iniciado")
       _thread=threading.Thread(target=_loop,args=(str(path),key,model,campaign_id,max(1,int(batch_size))),daemon=True)
       _thread.start()
