@@ -28,6 +28,59 @@ def _phone(value: str | None, ddd: str | None = None) -> str:
     return str(value).strip()
 
 
+def lookup_google_places(name: str, city: str, api_key: str, timeout: int = 20) -> list[dict[str, Any]]:
+    if not str(api_key or "").strip():
+        raise ValueError("Configure GOOGLE_PLACES_API_KEY no arquivo .env.")
+    query = " ".join(part.strip() for part in (name, city, "Brasil") if part and part.strip())
+    if not name or not city:
+        raise ValueError("Nome da empresa e cidade são necessários para pesquisar no Google Maps.")
+    endpoint = "https://places.googleapis.com/v1/places:searchText"
+    headers = {
+        "Content-Type": "application/json",
+        "X-Goog-Api-Key": api_key.strip(),
+        "X-Goog-FieldMask": (
+            "places.id,places.displayName,places.formattedAddress,"
+            "places.nationalPhoneNumber,places.websiteUri,places.googleMapsUri,"
+            "places.rating,places.userRatingCount"
+        ),
+    }
+    try:
+        response = requests.post(
+            endpoint, headers=headers,
+            json={"textQuery": query, "languageCode": "pt-BR", "regionCode": "BR", "pageSize": 5},
+            timeout=timeout,
+        )
+    except requests.RequestException as exc:
+        raise RuntimeError(f"Falha ao pesquisar no Google Maps: {exc}") from exc
+    if response.status_code == 400:
+        raise RuntimeError("O Google rejeitou a consulta. Confira se Places API (New) está habilitada.")
+    if response.status_code == 403:
+        raise RuntimeError("A chave não tem permissão para Places API (New) ou o faturamento não está habilitado.")
+    if response.status_code == 429:
+        raise RuntimeError("Limite de consultas do Google Places atingido. Aguarde e tente novamente.")
+    if response.status_code >= 500:
+        raise RuntimeError("Google Places está temporariamente indisponível.")
+    response.raise_for_status()
+    payload = response.json()
+    results = []
+    for place in payload.get("places", [])[:5]:
+        display = place.get("displayName") or {}
+        results.append({
+            "nome": str(display.get("text") or "").strip(),
+            "endereco": str(place.get("formattedAddress") or "").strip(),
+            "telefone": str(place.get("nationalPhoneNumber") or "").strip(),
+            "site": str(place.get("websiteUri") or "").strip(),
+            "perfil_google": str(place.get("googleMapsUri") or "").strip(),
+            "place_id": str(place.get("id") or "").strip(),
+            "avaliacao_google": place.get("rating"),
+            "numero_avaliacoes": place.get("userRatingCount"),
+            "fonte": "Google Places API (New)",
+            "fonte_url": endpoint,
+            "consultado_em": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        })
+    return results
+
+
 def lookup_cnpj(cnpj: str, timeout: int = 20) -> dict[str, Any]:
     normalized = normalize_cnpj(cnpj)
     url = BRASILAPI_CNPJ_URL.format(cnpj=normalized)
