@@ -564,7 +564,7 @@ with tabs[1]:
                         else:
                             display_value = "Não informado no CRM" if field_value in (None, "") else str(field_value)
                         technical_lines.append(f"{label}: {display_value}")
-                    st.text("\\n".join(technical_lines))
+                    st.text("\n".join(technical_lines))
                 else:
                     st.json(chosen_audit["page_data"])
             if chosen_audit["http_status"] is None:
