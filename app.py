@@ -477,6 +477,20 @@ with tabs[1]:
             is_preliminary = not bool(chosen_audit["site_url"])
             st.markdown("**Resumo**")
             st.write(audit_result.get("resumo", "Sem resumo retornado."))
+            if is_preliminary:
+                source_data = chosen_audit["page_data"]
+                rating = source_data.get("avaliacao_google")
+                review_count = source_data.get("numero_avaliacoes")
+                if rating not in (None, "") or review_count not in (None, ""):
+                    metric_parts = []
+                    if rating not in (None, ""):
+                        metric_parts.append(f"Nota informada no CRM: {rating}")
+                    if review_count not in (None, ""):
+                        try:
+                            metric_parts.append(f"Avaliações informadas no CRM: {int(float(review_count)):,}".replace(",", "."))
+                        except (TypeError, ValueError):
+                            metric_parts.append(f"Avaliações informadas no CRM: {review_count}")
+                    st.info(" · ".join(metric_parts))
             st.markdown("**Pontos fortes**")
             strengths = audit_result.get("pontos_fortes", [])
             if strengths:
@@ -539,10 +553,18 @@ with tabs[1]:
                     st.write(f"• {item}")
             with st.expander("Dados cadastrados / dados técnicos"):
                 if is_preliminary:
+                    technical_lines = []
                     for field_name, field_value in chosen_audit["page_data"].items():
                         label = field_name.replace("_", " ").title()
-                        display_value = "Não informado no CRM" if field_value in (None, "") else str(field_value)
-                        st.markdown(f"**{label}:** {display_value}")
+                        if field_name == "numero_avaliacoes" and field_value not in (None, ""):
+                            try:
+                                display_value = f"{int(float(field_value)):,}".replace(",", ".")
+                            except (TypeError, ValueError):
+                                display_value = str(field_value)
+                        else:
+                            display_value = "Não informado no CRM" if field_value in (None, "") else str(field_value)
+                        technical_lines.append(f"{label}: {display_value}")
+                    st.text("\\n".join(technical_lines))
                 else:
                     st.json(chosen_audit["page_data"])
             if chosen_audit["http_status"] is None:
