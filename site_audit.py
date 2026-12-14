@@ -213,6 +213,14 @@ Dados extraídos: {json.dumps(page_data, ensure_ascii=False)}
 def run_presence_audit(db_path: Path, lead: dict, api_key: str, model: str) -> dict:
     """Create a preliminary no-website assessment using CRM evidence only."""
     stamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    try:
+        qsa_data = json.loads(lead.get("qsa_json") or "[]")
+    except (TypeError, ValueError):
+        qsa_data = []
+    qsa_summary = [
+        {"nome": item.get("nome", ""), "qualificacao": item.get("qualificacao", "")}
+        for item in qsa_data if isinstance(item, dict)
+    ]
     prompt = f"""Você é analista comercial de presença digital da ABMSOL. Faça uma AVALIAÇÃO PRELIMINAR, não uma auditoria de site.
 A empresa está sem URL de site cadastrada no CRM. Isso NÃO significa que ela não tenha site.
 Use exclusivamente os dados fornecidos. Não pesquise nem diga que pesquisou Google, Maps, redes sociais, concorrentes ou respostas de IA.
@@ -244,10 +252,20 @@ Notas: use null quando não houver dados suficientes para pontuar; não atribua 
 Empresa: {lead.get('empresa')}
 Cidade: {lead.get('cidade')}
 Segmento: {lead.get('segmento')}
-Telefone: {lead.get('telefone')}
+CNPJ: {lead.get('cnpj')}
+Razão social: {lead.get('razao_social')}
+Nome fantasia: {lead.get('nome_fantasia')}
+Telefone comercial: {lead.get('telefone')}
+E-mail público: {lead.get('email_publico')}
+Endereço cadastral: {lead.get('endereco')}
+Atividade principal: {lead.get('cnae_principal')}
+Situação cadastral: {lead.get('situacao_cadastral')}
+Sócios e qualificações do QSA: {json.dumps(qsa_summary, ensure_ascii=False)}
 Perfil Google/Maps: {lead.get('perfil_google')}
+Site: {lead.get('site')}
 Nota Google: {lead.get('avaliacao_google')}
 Número de avaliações: {lead.get('numero_avaliacoes')}
+Contato profissional do responsável: {lead.get('owner_name')} | {lead.get('owner_role')} | {lead.get('owner_professional_phone')} | {lead.get('owner_professional_email')}
 Observações: {lead.get('observacoes')}
 """
     api_url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
@@ -288,8 +306,17 @@ Observações: {lead.get('observacoes')}
     # Do not trust model-generated transcription of CRM metrics. Keep exact source values in structured data.
     page_data = {
         "empresa": lead.get("empresa"), "cidade": lead.get("cidade"),
-        "segmento": lead.get("segmento"), "telefone": lead.get("telefone"),
-        "perfil_google": lead.get("perfil_google"), "avaliacao_google": lead.get("avaliacao_google"),
+        "segmento": lead.get("segmento"), "cnpj": lead.get("cnpj"),
+        "razao_social": lead.get("razao_social"), "nome_fantasia": lead.get("nome_fantasia"),
+        "telefone": lead.get("telefone"), "email_publico": lead.get("email_publico"),
+        "endereco": lead.get("endereco"), "cnae_principal": lead.get("cnae_principal"),
+        "situacao_cadastral": lead.get("situacao_cadastral"),
+        "qsa": qsa_summary, "owner_name": lead.get("owner_name"),
+        "owner_role": lead.get("owner_role"),
+        "owner_professional_phone": lead.get("owner_professional_phone"),
+        "owner_professional_email": lead.get("owner_professional_email"),
+        "perfil_google": lead.get("perfil_google"), "site": lead.get("site"),
+        "avaliacao_google": lead.get("avaliacao_google"),
         "numero_avaliacoes": lead.get("numero_avaliacoes"),
         "observacao": "Análise baseada apenas nos dados já cadastrados; não houve navegação externa."
     }
