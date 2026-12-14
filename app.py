@@ -456,9 +456,9 @@ with tabs[1]:
             audit_result = chosen_audit["result"]
             left, right = st.columns(2)
             with left:
-                st.image(chosen_audit["desktop_screenshot"], caption="Captura desktop", use_container_width=True)
+                st.image(chosen_audit["desktop_screenshot"], caption="Captura desktop", width="stretch")
             with right:
-                st.image(chosen_audit["mobile_screenshot"], caption="Captura mobile", use_container_width=True)
+                st.image(chosen_audit["mobile_screenshot"], caption="Captura mobile", width="stretch")
             st.markdown("**Resumo**")
             st.write(audit_result.get("resumo", "Sem resumo retornado."))
             st.markdown("**Pontos fortes**")
