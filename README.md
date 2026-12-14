@@ -237,3 +237,11 @@ Use **Atualizar andamento** na tela Gemini. O progresso é lido do banco SQLite;
 ## Histórico de versões
 
 Consulte [CHANGELOG.md](CHANGELOG.md) para o histórico consolidado de funcionalidades, correções e mudanças de operação.
+
+
+### Pausa global por esgotamento de cota (v2.2)
+- O processador interpreta `Retry-After`, detalhes `retryDelay` da API e mensagens como `Please retry in 3h...`.
+- Quando identifica HTTP 429 por cota esgotada com prazo informado, não marca a empresa como falha definitiva nem continua chamando o Gemini para os demais leads.
+- A tarefa que recebeu o 429 fica aguardando até o horário de recuperação; as demais permanecem na fila.
+- O processador mostra o estado `quota_wait` e o horário previsto de retomada na interface.
+- Ao atingir o horário, a fila continua automaticamente, desde que o painel e o computador permaneçam ligados. Se o processo for fechado, basta reabrir o painel e retomar; o horário de espera está salvo no SQLite.
