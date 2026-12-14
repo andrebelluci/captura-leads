@@ -213,16 +213,33 @@ Dados extraídos: {json.dumps(page_data, ensure_ascii=False)}
 def run_presence_audit(db_path: Path, lead: dict, api_key: str, model: str) -> dict:
     """Create a preliminary no-website assessment using CRM evidence only."""
     stamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    prompt = f"""Você é analista de presença digital da ABMSOL.
-Esta empresa não tem site cadastrado no CRM. Não presuma que ela não tenha site: trate como 'não identificado no cadastro'.
-Avalie somente os dados abaixo. Não afirme que pesquisou Google, redes sociais ou respostas de IA.
-Explique o que já é possível observar e o que precisa de verificação manual.
-Considere nome, segmento, cidade, telefone, perfil Google/Maps, nota e volume de avaliações.
-Retorne JSON válido com:
-resumo (até 100 palavras), pontos_fortes (lista), oportunidades (lista),
-presenca_cadastrada (objeto com perfil_google, telefone, avaliacao_google, numero_avaliacoes),
-dados_nao_verificados (lista), servicos_abmsol_sugeridos (lista limitada ao catálogo ABMSOL),
-abordagem_comercial (até 80 palavras).
+    prompt = f"""Você é analista comercial de presença digital da ABMSOL. Faça uma AVALIAÇÃO PRELIMINAR, não uma auditoria de site.
+A empresa está sem URL de site cadastrada no CRM. Isso NÃO significa que ela não tenha site.
+Use exclusivamente os dados fornecidos. Não pesquise nem diga que pesquisou Google, Maps, redes sociais, concorrentes ou respostas de IA.
+Separe fatos cadastrados, lacunas do cadastro e hipóteses. Não transforme dado ausente em defeito confirmado da empresa.
+Nota e quantidade de avaliações são indicadores de reputação informados pelo CRM; não provam posição no Google, crescimento, qualidade do atendimento ou conversão.
+Se telefone ou perfil Google estiverem vazios, descreva apenas como 'não informado no CRM'.
+Não recomende tráfego pago, gestão de redes sociais, automação de marketing ou qualquer serviço fora deste catálogo EXATO:
+Criação de sites; Presença no Google e nas IAs; Sistemas sob medida; Suporte de TI; Plano mensal; Instagram básico.
+Escolha somente serviços que tenham relação direta com os dados disponíveis. Se não houver evidência suficiente, retorne lista vazia.
+Não invente problemas, avaliações, resultados, contatos ou necessidades.
+Retorne SOMENTE JSON válido com este esquema:
+{{
+ "resumo": "até 100 palavras",
+ "pontos_fortes": ["fatos positivos sustentados pelos dados"],
+ "lacunas_cadastrais": ["campos ausentes ou incompletos, sem tratá-los como falhas da empresa"],
+ "oportunidades": ["próximas verificações ou oportunidades condicionais"],
+ "avaliacao": {{
+   "qualidade_cadastral": número de 0 a 5 ou null,
+   "reputacao_informada": número de 0 a 5 ou null,
+   "completude_contato": número de 0 a 5 ou null,
+   "potencial_de_prospeccao": número de 0 a 5 ou null
+ }},
+ "dados_nao_verificados": ["fatos que exigem pesquisa externa"],
+ "servicos_abmsol_sugeridos": ["somente nomes exatos do catálogo acima"],
+ "abordagem_comercial": "até 80 palavras, sem afirmar problemas não comprovados"
+}}
+Notas: use null quando não houver dados suficientes para pontuar; não atribua nota zero por falta de informação. Para qualidade_cadastral e completude_contato, baseie-se somente nos campos presentes. Para reputacao_informada, use a nota e o volume de avaliações se ambos estiverem disponíveis; caso contrário null. Potencial_de_prospeccao deve ser null se os dados não permitirem uma inferência prudente.
 Empresa: {lead.get('empresa')}
 Cidade: {lead.get('cidade')}
 Segmento: {lead.get('segmento')}
@@ -243,7 +260,30 @@ Observações: {lead.get('observacoes')}
         except Exception:
             message = response.text
         raise RuntimeError(f"Gemini HTTP {response.status_code}: {str(message)[:1200]}")
-    result = json.loads(response.json()["candidates"][0]["content"]["parts"][0]["text"])
+    result_text = response.json()["candidates"][0]["content"]["parts"][0]["text"]
+    result = json.loads(result_text)
+    # Normalize the model response so the CRM always receives a predictable schema.
+    allowed_services = {
+        "Criação de sites", "Presença no Google e nas IAs", "Sistemas sob medida",
+        "Suporte de TI", "Plano mensal", "Instagram básico",
+    }
+    result = result if isinstance(result, dict) else {}
+    for key in ("pontos_fortes", "lacunas_cadastrais", "oportunidades", "dados_nao_verificados"):
+        value = result.get(key, [])
+        result[key] = value if isinstance(value, list) else []
+    services = result.get("servicos_abmsol_sugeridos", [])
+    result["servicos_abmsol_sugeridos"] = [
+        item for item in services if isinstance(item, str) and item.strip() in allowed_services
+    ] if isinstance(services, list) else []
+    scores = result.get("avaliacao", {})
+    score_keys = ("qualidade_cadastral", "reputacao_informada", "completude_contato", "potencial_de_prospeccao")
+    result["avaliacao"] = {
+        key: (max(0, min(5, float(scores[key]))) if isinstance(scores, dict)
+              and isinstance(scores.get(key), (int, float)) else None)
+        for key in score_keys
+    }
+    result["resumo"] = str(result.get("resumo") or "Avaliação preliminar sem resumo retornado pelo modelo.")
+    result["abordagem_comercial"] = str(result.get("abordagem_comercial") or "")
     page_data = {
         "empresa": lead.get("empresa"), "cidade": lead.get("cidade"),
         "segmento": lead.get("segmento"), "telefone": lead.get("telefone"),
