@@ -4,6 +4,23 @@ Todas as mudanças relevantes do projeto são registradas neste arquivo. As data
 
 O projeto segue o versionamento semântico como referência: mudanças de interface e documentação podem receber versões menores; mudanças incompatíveis de banco ou operação devem ser destacadas antes da publicação.
 
+## [2.3.0] — 2026-12-14
+
+### Adicionado
+- Auditoria digital sob demanda dentro da ficha individual do CRM, sem incluir a auditoria na fila geral de 1.328 leads.
+- Captura de screenshots desktop e mobile por Playwright/Chromium.
+- Extração de título, meta description, idioma, headings, texto visível, quantidade de links/imagens/formulários, canonical, robots e links de contato identificáveis.
+- Avaliação multimodal pelo Gemini com imagens desktop/mobile e dados extraídos da página.
+- Diagnóstico estruturado com resumo, pontos fortes, problemas e evidências, impacto comercial, oportunidades, notas por critério, dados não verificados e serviços ABMSOL sugeridos.
+- Histórico de auditorias por empresa em `site_audit_history`, preservando versões anteriores.
+- Armazenamento local das capturas em `output/audits/`.
+- Avaliação preliminar para empresas sem site cadastrado, usando somente os dados já existentes no CRM e deixando explícito que não houve navegação externa.
+
+### Segurança e limites
+- A auditoria aceita somente URLs HTTP/HTTPS públicas e bloqueia destinos locais/privados nas navegações e sub-recursos.
+- A auditoria é iniciada manualmente pelo usuário na ficha do lead; não consome chamadas para todos os registros automaticamente.
+- Esta versão não mede ranking do Google, Core Web Vitals, velocidade laboratorial, acessibilidade completa ou presença real nas respostas de IA. Esses módulos ficam para uma etapa posterior.
+
 ## [2.2.0] — 2026-12-14
 
 ### Corrigido
