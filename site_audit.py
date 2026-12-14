@@ -217,7 +217,7 @@ def run_presence_audit(db_path: Path, lead: dict, api_key: str, model: str) -> d
 A empresa está sem URL de site cadastrada no CRM. Isso NÃO significa que ela não tenha site.
 Use exclusivamente os dados fornecidos. Não pesquise nem diga que pesquisou Google, Maps, redes sociais, concorrentes ou respostas de IA.
 Separe fatos cadastrados, lacunas do cadastro e hipóteses. Não transforme dado ausente em defeito confirmado da empresa.
-Nota e quantidade de avaliações são indicadores de reputação informados pelo CRM; não provam posição no Google, crescimento, qualidade do atendimento ou conversão.
+Nota e quantidade de avaliações são apenas métricas de reputação informadas pelo CRM. Você pode descrevê-las literalmente como dados cadastrados, mas NÃO pode inferir nem afirmar "forte presença local", "relevância local", "autoridade local", "popularidade", visibilidade, posicionamento, liderança ou capacidade de atrair/converter clientes. Não use essas expressões nem equivalentes sem evidência externa específica — e esta avaliação não tem evidência externa.
 Se telefone ou perfil Google estiverem vazios, descreva apenas como 'não informado no CRM'.
 Não recomende tráfego pago, gestão de redes sociais, automação de marketing ou qualquer serviço fora deste catálogo EXATO:
 Criação de sites; Presença no Google e nas IAs; Sistemas sob medida; Suporte de TI; Plano mensal; Instagram básico.
@@ -228,7 +228,7 @@ Retorne SOMENTE JSON válido com este esquema:
  "resumo": "até 100 palavras",
  "pontos_fortes": ["fatos positivos sustentados pelos dados"],
  "lacunas_cadastrais": ["campos ausentes ou incompletos, sem tratá-los como falhas da empresa"],
- "oportunidades": ["próximas verificações ou oportunidades condicionais"],
+ "oportunidades": ["somente verificações a realizar ou possibilidades condicionais; não apresente hipótese como necessidade ou problema confirmado"],
  "avaliacao": {{
    "qualidade_cadastral": número de 0 a 5 ou null,
    "reputacao_informada": número de 0 a 5 ou null,
