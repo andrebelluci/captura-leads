@@ -426,7 +426,7 @@ with tabs[1]:
 
         st.divider()
         st.markdown("### Auditoria digital do site")
-        st.caption("Auditoria sob demanda: só executa quando você solicitar nesta ficha. A análise combina capturas desktop/mobile, dados públicos extraídos da página e avaliação multimodal do Gemini.")
+        st.caption("Avaliação sob demanda. Com site cadastrado: capturas desktop/mobile, dados públicos da página e Gemini. Sem site cadastrado: avaliação preliminar restrita aos dados do CRM, sem pesquisa externa.")
         audit_api_key = os.getenv("GEMINI_API_KEY", "").strip()
         audit_model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip()
         site_value = clean(selected["site"])
@@ -474,33 +474,54 @@ with tabs[1]:
                         st.image(chosen_audit["mobile_screenshot"], caption="Captura mobile", width="stretch")
             elif not chosen_audit["site_url"]:
                 st.info("Avaliação preliminar baseada apenas nos dados cadastrados no CRM. Não houve auditoria visual nem consulta externa.")
+            is_preliminary = not bool(chosen_audit["site_url"])
             st.markdown("**Resumo**")
             st.write(audit_result.get("resumo", "Sem resumo retornado."))
             st.markdown("**Pontos fortes**")
-            for item in audit_result.get("pontos_fortes", []):
-                st.write(f"• {item}")
-            st.markdown("**Problemas observados e evidências**")
-            problems = audit_result.get("problemas_observados", [])
-            if problems:
-                for item in problems:
-                    if isinstance(item, dict):
-                        st.write(f"**{item.get('problema','Problema')}** — {item.get('evidencia','Evidência não informada')}")
-                        if item.get("impacto_comercial"):
-                            st.caption(item["impacto_comercial"])
-                    else:
-                        st.write(f"• {item}")
+            strengths = audit_result.get("pontos_fortes", [])
+            if strengths:
+                for item in strengths:
+                    st.write(f"• {item}")
             else:
-                st.info("Nenhum problema específico foi apontado pelo modelo.")
-            st.markdown("**Avaliação por critério (0 a 5)**")
+                st.info("Nenhum ponto forte pôde ser confirmado com os dados disponíveis.")
+            if is_preliminary:
+                st.markdown("**Lacunas do cadastro (não são falhas confirmadas da empresa)**")
+                gaps = audit_result.get("lacunas_cadastrais", [])
+                if gaps:
+                    for item in gaps:
+                        st.write(f"• {item}")
+                else:
+                    st.info("Nenhuma lacuna cadastral específica foi retornada.")
+            else:
+                st.markdown("**Problemas observados e evidências**")
+                problems = audit_result.get("problemas_observados", [])
+                if problems:
+                    for item in problems:
+                        if isinstance(item, dict):
+                            st.write(f"**{item.get('problema','Problema')}** — {item.get('evidencia','Evidência não informada')}")
+                            if item.get("impacto_comercial"):
+                                st.caption(item["impacto_comercial"])
+                        else:
+                            st.write(f"• {item}")
+                else:
+                    st.info("Nenhum problema específico foi apontado pelo modelo.")
             scores = audit_result.get("avaliacao", {})
             if scores:
-                st.dataframe(pd.DataFrame([{"Critério": k.replace("_", " ").title(), "Nota": v} for k, v in scores.items()]), width="stretch", hide_index=True)
+                st.markdown("**Avaliação por critério (0 a 5)**")
+                score_rows = [{"Critério": k.replace("_", " ").title(),
+                               "Nota": (f"{v:.1f}" if isinstance(v, (int, float)) else "Não avaliado")}
+                              for k, v in scores.items()]
+                st.dataframe(pd.DataFrame(score_rows), width="stretch", hide_index=True)
             st.markdown("**Oportunidades**")
             for item in audit_result.get("oportunidades", []):
                 st.write(f"• {item}")
             st.markdown("**Serviços ABMSOL sugeridos**")
-            for item in audit_result.get("servicos_abmsol_sugeridos", []):
-                st.write(f"• {item}")
+            services = audit_result.get("servicos_abmsol_sugeridos", [])
+            if services:
+                for item in services:
+                    st.write(f"• {item}")
+            else:
+                st.info("Os dados disponíveis não sustentam uma recomendação específica de serviço.")
             st.markdown("**Abordagem comercial sugerida**")
             st.write(audit_result.get("abordagem_comercial", ""))
             unverified = audit_result.get("dados_nao_verificados", [])
@@ -508,9 +529,19 @@ with tabs[1]:
                 st.markdown("**O que não foi possível verificar**")
                 for item in unverified:
                     st.write(f"• {item}")
-            with st.expander("Dados técnicos extraídos da página"):
-                st.json(chosen_audit["page_data"])
-            st.caption(f"HTTP {chosen_audit['http_status']} · Modelo {chosen_audit['model']} · {chosen_audit['audited_at']}")
+            with st.expander("Dados cadastrados / dados técnicos"):
+                if is_preliminary:
+                    st.dataframe(pd.DataFrame(
+                        [{"Campo": k.replace("_", " ").title(),
+                          "Valor": ("Não informado no CRM" if v in (None, "") else str(v))}
+                         for k, v in chosen_audit["page_data"].items()]),
+                        width="stretch", hide_index=True)
+                else:
+                    st.json(chosen_audit["page_data"])
+            if chosen_audit["http_status"] is None:
+                st.caption(f"Avaliação cadastral · sem requisição HTTP · Modelo {chosen_audit['model']} · {chosen_audit['audited_at']}")
+            else:
+                st.caption(f"HTTP {chosen_audit['http_status']} · Modelo {chosen_audit['model']} · {chosen_audit['audited_at']}")
         else:
             st.info("Ainda não existe auditoria digital para esta empresa.")
 
