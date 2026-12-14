@@ -19,7 +19,7 @@ from src.exporter import dedupe_leads, export_leads
 from src.models import SearchConfig
 from gemini_worker import build_queue, get_queue_status, start_worker, pause_worker, retry_failed, retry_one, retry_selected, get_recent_jobs, get_failed_jobs
 from site_audit import run_site_audit, run_presence_audit, get_site_audits
-from src.enrichment import lookup_cnpj
+from src.enrichment import lookup_cnpj, lookup_google_places
 from urllib.parse import quote_plus
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -381,6 +381,43 @@ def apply_cnpj_enrichment(lead_id: int, result: dict) -> list[str]:
     return applied
 
 
+def apply_google_place(lead_id: int, result: dict) -> list[str]:
+    mapping = {
+        "telefone": "telefone", "site": "site", "perfil_google": "perfil_google",
+        "endereco": "endereco", "place_id": "place_id",
+    }
+    with db() as con:
+        row = con.execute("SELECT * FROM leads WHERE id=?", (int(lead_id),)).fetchone()
+        if not row:
+            raise ValueError("Empresa não encontrada no CRM.")
+        updates = {}
+        applied = []
+        for source_key, target_key in mapping.items():
+            value = clean(result.get(source_key))
+            if value and not clean(row[target_key]):
+                updates[target_key] = value
+                applied.append(target_key)
+        for source_key, target_key in (("avaliacao_google", "avaliacao_google"),
+                                       ("numero_avaliacoes", "numero_avaliacoes")):
+            value = result.get(source_key)
+            if value is not None and row[target_key] is None:
+                updates[target_key] = value
+                applied.append(target_key)
+        updates["atualizado_em"] = now_text()
+        assignments = ", ".join(f"{key}=?" for key in updates)
+        con.execute(f"UPDATE leads SET {assignments} WHERE id=?",
+                    (*updates.values(), int(lead_id)))
+        con.execute("""INSERT INTO lead_enrichment_history
+            (lead_id,checked_at,provider,cnpj,result_json,applied_fields_json)
+            VALUES(?,?,?,?,?,?)""", (
+                int(lead_id), clean(result.get("consultado_em")),
+                "Google Places API (New)", clean(row["cnpj"]),
+                json.dumps(result, ensure_ascii=False),
+                json.dumps(applied, ensure_ascii=False)
+            ))
+    return applied
+
+
 def gemini_analyze(lead: dict) -> dict:
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip()
@@ -619,6 +656,50 @@ with tabs[1]:
                     st.rerun()
                 except Exception as exc:
                     st.error(f"Não foi possível salvar os dados: {exc}")
+        with st.expander("Pesquisar empresa e contato comercial no Google Maps"):
+            places_key = os.getenv("GOOGLE_PLACES_API_KEY", "").strip()
+            st.caption("Busca por nome e cidade na Places API (New). Pode gerar cobrança no Google Cloud conforme os campos solicitados e a tabela de preços da sua conta. A busca retorna telefone comercial público, site e perfil do Maps — não telefone particular de sócios.")
+            if places_key:
+                if st.button("Pesquisar no Google Maps", key=f"lookup_places_{selected_id}"):
+                    try:
+                        with st.spinner("Pesquisando correspondências no Google Maps..."):
+                            places_results = lookup_google_places(
+                                clean(selected["empresa"]), clean(selected["cidade"]), places_key
+                            )
+                        st.session_state[f"places_results_{selected_id}"] = places_results
+                        if not places_results:
+                            st.warning("Nenhuma correspondência retornada.")
+                    except Exception as exc:
+                        st.error(f"Não foi possível pesquisar no Google Maps: {exc}")
+            else:
+                st.warning("GOOGLE_PLACES_API_KEY não está configurada. A pesquisa automática exige Places API (New) habilitada e faturamento configurado.")
+            places_results = st.session_state.get(f"places_results_{selected_id}", [])
+            if places_results:
+                place_labels = [
+                    f"{item.get('nome') or 'Nome não informado'} — {item.get('endereco') or 'Endereço não informado'}"
+                    for item in places_results
+                ]
+                selected_place_index = st.selectbox(
+                    "Escolha a correspondência correta",
+                    range(len(place_labels)),
+                    format_func=lambda idx: place_labels[idx],
+                    key=f"places_match_{selected_id}"
+                )
+                chosen_place = places_results[selected_place_index]
+                st.write(f"**Telefone comercial:** {chosen_place.get('telefone') or 'Não encontrado'}")
+                st.write(f"**Site:** {chosen_place.get('site') or 'Não encontrado'}")
+                st.write(f"**Perfil Google:** {chosen_place.get('perfil_google') or 'Não encontrado'}")
+                if chosen_place.get("avaliacao_google") is not None:
+                    st.write(f"**Avaliação:** {chosen_place.get('avaliacao_google')} · {chosen_place.get('numero_avaliacoes') or 0} avaliações")
+                if st.button("Aplicar dados públicos ao CRM", type="primary", key=f"apply_places_{selected_id}"):
+                    try:
+                        applied = apply_google_place(selected_id, chosen_place)
+                        st.session_state.pop(f"places_results_{selected_id}", None)
+                        st.success("Campos preenchidos: " + (", ".join(applied) if applied else "os campos já tinham valores; nenhum dado foi sobrescrito."))
+                        st.rerun()
+                    except Exception as exc:
+                        st.error(f"Não foi possível aplicar os dados: {exc}")
+
         with st.expander("Quadro societário e histórico de consultas"):
             stored_qsa = selected.get("qsa_json", "[]")
             try:
