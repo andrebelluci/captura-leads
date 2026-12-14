@@ -52,6 +52,15 @@ A ausência de um site nos dados capturados não prova que a empresa não tenha 
 - Acompanhamento de status, prioridade, próxima ação e observações.
 - Exportação do CRM e backup.
 
+### Enriquecimento cadastral e contatos
+
+Na ficha individual do CRM, o bloco **Dados comerciais e cadastrais** permite editar diretamente CNPJ, razão social, nome fantasia, telefone comercial, site, perfil Google/Maps, endereço, e-mail público, atividade principal, situação cadastral e contatos profissionais de responsáveis.
+
+O módulo **Enriquecimento cadastral por CNPJ** consulta a BrasilAPI (`/api/cnpj/v1/{cnpj}`), que disponibiliza dados cadastrais públicos e QSA. A consulta exige que o CNPJ seja conhecido; ela não localiza automaticamente o CNPJ pelo nome da empresa. A interface oferece um atalho de pesquisa por nome e cidade para ajudar a encontrar o número antes da consulta. Os resultados são exibidos para conferência e só são aplicados quando o usuário confirma. Campos já preenchidos não são sobrescritos. O QSA guarda nome, qualificação e datas societárias, sem armazenar CPF dos participantes.
+
+O bloco **Pesquisar empresa e contato comercial no Google Maps** usa Google Places API (New), quando GOOGLE_PLACES_API_KEY está configurada e a API está habilitada no projeto Google Cloud. A pesquisa por nome e cidade pode retornar telefone comercial público, site, perfil Maps, endereço e métricas do local. A chamada é manual e pode gerar cobrança conforme os campos solicitados e o plano Google Cloud. O usuário escolhe a correspondência correta e confirma a aplicação; dados existentes não são sobrescritos.
+
+O histórico registra fonte, data da consulta e campos aplicados. O Gemini pode usar os dados enriquecidos em novas análises, mas a consulta cadastral e a pesquisa Places não fornecem, por si só, celular pessoal de sócio. O QSA identifica participantes e qualificações; contato individual só deve ser registrado quando publicado para uso profissional e com origem documentada. Dados públicos podem estar desatualizados e devem ser conferidos antes da prospecção.
 ### Análise com Gemini
 
 - Análise individual ou em lotes pela interface.
