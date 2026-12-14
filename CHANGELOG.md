@@ -12,6 +12,7 @@ O projeto segue o versionamento semântico como referência: mudanças de interf
 - Pausa global da fila quando o Google informa que a cota foi esgotada, evitando chamadas repetidas e falhas artificiais nas empresas seguintes.
 - A tarefa que recebeu o 429 fica em espera até o instante indicado; não consome tentativas repetidamente durante a janela de cota.
 - Estado e horário de retomada persistidos no SQLite e exibidos na central Gemini.
+- O prazo de recuperação é preservado mesmo se o usuário pausar e depois reiniciar o processador.
 - Retomada automática quando a janela termina, se o processo do painel continuar ativo; após reinício, a fila pode ser retomada sem perder o horário salvo.
 
 ### Operação
