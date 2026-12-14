@@ -143,6 +143,16 @@ Para usar a Places API:
 
 O modo de pesquisa via Google Maps/Playwright permanece disponível sem essa chave, sujeito às mudanças da interface e às limitações do próprio Google Maps.
 
+## Testes automatizados
+
+Com o ambiente virtual ativado, execute na pasta raiz:
+
+```powershell
+python -m unittest discover -s tests
+```
+
+Os testes cobrem validação/normalização de CNPJ, formatação de telefone e o tratamento mínimo do QSA sem persistir CPF.
+
 ## Atualização sem perder dados
 
 As atualizações normais do código não exigem importar novamente o CRM nem recriar o ambiente virtual.
