@@ -17,7 +17,7 @@ from dotenv import load_dotenv
 from src.config import OUTPUT_DIR, list_grupos, load_categorias, load_settings
 from src.exporter import dedupe_leads, export_leads
 from src.models import SearchConfig
-from gemini_worker import build_queue, get_queue_status, start_worker, pause_worker, retry_failed, retry_one, retry_selected, get_recent_jobs, get_failed_jobs
+from gemini_worker import build_queue, get_queue_status, start_worker, pause_worker, retry_failed, retry_one, retry_selected, get_recent_jobs, get_failed_jobs\nfrom site_audit import run_site_audit, get_site_audits
 
 BASE_DIR = Path(__file__).resolve().parent
 DB_PATH = BASE_DIR / "data" / "abmsol_crm.sqlite3"
@@ -82,6 +82,23 @@ def init_db() -> None:
         """)
         con.execute("CREATE INDEX IF NOT EXISTS idx_leads_empresa ON leads(empresa)")
         con.execute("CREATE INDEX IF NOT EXISTS idx_leads_place_id ON leads(place_id)")
+        con.execute("""
+        CREATE TABLE IF NOT EXISTS site_audit_history (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            lead_id INTEGER NOT NULL,
+            audited_at TEXT NOT NULL,
+            site_url TEXT NOT NULL DEFAULT '',
+            final_url TEXT DEFAULT '',
+            http_status INTEGER,
+            model TEXT DEFAULT '',
+            result_json TEXT NOT NULL DEFAULT '{}',
+            page_data_json TEXT NOT NULL DEFAULT '{}',
+            desktop_screenshot TEXT DEFAULT '',
+            mobile_screenshot TEXT DEFAULT ''
+        )
+        """)
+        con.execute("CREATE INDEX IF NOT EXISTS idx_site_audit_lead ON site_audit_history(lead_id,id)")
+
         con.execute("""
         CREATE TABLE IF NOT EXISTS gemini_analysis_history (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -405,6 +422,82 @@ with tabs[1]:
             st.markdown("**Último diagnóstico Gemini**")
             st.write(selected["diagnostico_ia"])
             st.write("Mensagem sugerida:", selected["mensagem_ia"])
+
+        st.divider()
+        st.markdown("### Auditoria digital do site")
+        st.caption("Auditoria sob demanda: só executa quando você solicitar nesta ficha. A análise combina capturas desktop/mobile, dados públicos extraídos da página e avaliação multimodal do Gemini.")
+        audit_api_key = os.getenv("GEMINI_API_KEY", "").strip()
+        audit_model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip()
+        site_value = clean(selected["site"])
+        if site_value:
+            st.write(f"**Site cadastrado:** {site_value}")
+            if st.button("Executar auditoria digital", type="primary", key=f"run_site_audit_{selected_id}", disabled=not bool(audit_api_key)):
+                if not audit_api_key:
+                    st.error("Configure GEMINI_API_KEY no arquivo .env.")
+                else:
+                    try:
+                        with st.spinner("Acessando o site, capturando desktop e mobile e solicitando a avaliação ao Gemini..."):
+                            audit = run_site_audit(DB_PATH, selected.to_dict(), audit_api_key, audit_model, OUTPUT_DIR)
+                        st.success("Auditoria concluída e salva no histórico desta empresa.")
+                        st.session_state[f"site_audit_latest_{selected_id}"] = audit
+                        st.rerun()
+                    except Exception as exc:
+                        st.error(f"Não foi possível concluir a auditoria: {exc}")
+            elif not audit_api_key:
+                st.warning("Configure GEMINI_API_KEY no .env para habilitar a auditoria.")
+        else:
+            st.warning("Esta empresa não possui site cadastrado. A auditoria visual está indisponível até que um endereço seja informado. A ausência de site no cadastro não prova que a empresa não tenha um.")
+        audits = get_site_audits(DB_PATH, selected_id)
+        if audits:
+            st.markdown("**Histórico de auditorias**")
+            audit_options = {f"{item['audited_at']} — {item['site_url']}": item for item in audits}
+            chosen_audit_label = st.selectbox("Versão da auditoria", list(audit_options), key=f"audit_version_{selected_id}")
+            chosen_audit = audit_options[chosen_audit_label]
+            audit_result = chosen_audit["result"]
+            left, right = st.columns(2)
+            with left:
+                st.image(chosen_audit["desktop_screenshot"], caption="Captura desktop", use_container_width=True)
+            with right:
+                st.image(chosen_audit["mobile_screenshot"], caption="Captura mobile", use_container_width=True)
+            st.markdown("**Resumo**")
+            st.write(audit_result.get("resumo", "Sem resumo retornado."))
+            st.markdown("**Pontos fortes**")
+            for item in audit_result.get("pontos_fortes", []):
+                st.write(f"• {item}")
+            st.markdown("**Problemas observados e evidências**")
+            problems = audit_result.get("problemas_observados", [])
+            if problems:
+                for item in problems:
+                    if isinstance(item, dict):
+                        st.write(f"**{item.get('problema','Problema')}** — {item.get('evidencia','Evidência não informada')}")
+                        if item.get("impacto_comercial"):
+                            st.caption(item["impacto_comercial"])
+                    else:
+                        st.write(f"• {item}")
+            else:
+                st.info("Nenhum problema específico foi apontado pelo modelo.")
+            st.markdown("**Avaliação por critério (0 a 5)**")
+            scores = audit_result.get("avaliacao", {})
+            if scores:
+                st.dataframe(pd.DataFrame([{"Critério": k.replace("_", " ").title(), "Nota": v} for k, v in scores.items()]), width="stretch", hide_index=True)
+            st.markdown("**Oportunidades**")
+            for item in audit_result.get("oportunidades", []):
+                st.write(f"• {item}")
+            st.markdown("**Serviços ABMSOL sugeridos**")
+            for item in audit_result.get("servicos_abmsol_sugeridos", []):
+                st.write(f"• {item}")
+            st.markdown("**Abordagem comercial sugerida**")
+            st.write(audit_result.get("abordagem_comercial", ""))
+            unverified = audit_result.get("dados_nao_verificados", [])
+            if unverified:
+                st.markdown("**O que não foi possível verificar**")
+                for item in unverified:
+                    st.write(f"• {item}")
+            with st.expander("Dados técnicos extraídos da página"):
+                st.json(chosen_audit["page_data"])
+            st.caption(f"HTTP {chosen_audit['http_status']} · Modelo {chosen_audit['model']} · {chosen_audit['audited_at']}")
+        else:
+            st.info("Ainda não existe auditoria digital para esta empresa.")
 
 with tabs[2]:
     st.subheader("Capturar novas empresas")
