@@ -439,6 +439,15 @@ Site identificado: {lead.get('site') or 'Não identificado na captura'}
 Nota Google: {lead.get('avaliacao_google')}
 Número de avaliações: {lead.get('numero_avaliacoes')}
 Link Google Maps: {lead.get('perfil_google')}
+CNPJ: {lead.get('cnpj')}
+Razão social: {lead.get('razao_social')}
+Nome fantasia: {lead.get('nome_fantasia')}
+Endereço cadastral: {lead.get('endereco')}
+E-mail público cadastrado: {lead.get('email_publico')}
+Atividade principal: {lead.get('cnae_principal')}
+Situação cadastral: {lead.get('situacao_cadastral')}
+Sócios e qualificações informados no QSA: {lead.get('qsa_json')}
+Contato profissional do responsável, se publicamente informado: {lead.get('owner_name')} | {lead.get('owner_role')} | {lead.get('owner_professional_phone')} | {lead.get('owner_professional_email')}
 Observações já registradas: {lead.get('observacoes')}
 """
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
