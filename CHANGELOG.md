@@ -1,5 +1,36 @@
 # Changelog — ABMSOL Captura de Leads
 
+## [2.4.0] — 2026-12-14
+
+### Adicionado
+- Campos editáveis de CNPJ, razão social, nome fantasia, endereço, e-mail público, CNAE, situação cadastral e contatos profissionais dos responsáveis na ficha do CRM.
+- Migração aditiva do SQLite para incluir os novos campos sem recriar ou substituir o banco existente.
+- Consulta manual de CNPJ pela BrasilAPI, com dados cadastrais públicos, telefones empresariais publicados e QSA.
+- Exibição prévia dos dados do CNPJ antes da aplicação; somente campos vazios são preenchidos automaticamente, preservando dados já existentes.
+- Registro de fonte, data, resultado normalizado e campos aplicados no histórico de enriquecimento.
+- Pesquisa opcional por nome e cidade via Google Places API (New), quando GOOGLE_PLACES_API_KEY está configurada; permite selecionar a correspondência antes de aplicar telefone comercial, site, perfil Maps, endereço e métricas.
+- Atalho para pesquisa manual do CNPJ pelo nome e cidade.
+- Histórico de consultas cadastrais visível na ficha da empresa.
+
+### Alterado
+- A busca do CRM também localiza por CNPJ e razão social.
+- Importação de planilhas reconhece colunas de CNPJ, razão social, nome fantasia, endereço, e-mail público, CNAE e situação cadastral.
+- Análises individuais e avaliação preliminar Gemini recebem os dados cadastrais enriquecidos, quando existentes.
+- Campos comerciais, cadastrais e de contato passam a ser editáveis diretamente na ficha da empresa.
+
+### Segurança e privacidade
+- Consulta de CNPJ não tenta obter telefone pessoal privado de sócios.
+- O QSA armazenado inclui nome, qualificação e datas societárias; CPF dos participantes não é persistido pelo módulo.
+- Dados encontrados são apresentados para conferência; campos já preenchidos não são sobrescritos automaticamente.
+- A pesquisa Google Places é manual e pode gerar cobrança conforme a configuração e o uso da conta Google Cloud.
+- Fontes e datas de consulta ficam registradas para permitir conferência e atualização.
+
+### Migração e operação
+- Na primeira inicialização, o aplicativo adiciona as colunas ausentes e a tabela de histórico ao SQLite existente.
+- Não apagar data/abmsol_crm.sqlite3, .env, .venv ou output/ durante a atualização.
+- BrasilAPI não exige chave nesta integração; a consulta depende de o usuário informar o CNPJ. Google Places exige chave com Places API (New) habilitada e faturamento configurado.
+
+
 ## [2.3.2] — 2026-12-14
 
 ### Corrigido
