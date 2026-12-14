@@ -26,6 +26,7 @@
 - Fontes e datas de consulta ficam registradas para permitir conferência e atualização.
 
 ### Migração e operação
+- Testes unitários iniciais para validação de CNPJ, formatação de telefone e normalização segura do QSA.
 - Na primeira inicialização, o aplicativo adiciona as colunas ausentes e a tabela de histórico ao SQLite existente.
 - Não apagar data/abmsol_crm.sqlite3, .env, .venv ou output/ durante a atualização.
 - BrasilAPI não exige chave nesta integração; a consulta depende de o usuário informar o CNPJ. Google Places exige chave com Places API (New) habilitada e faturamento configurado.
