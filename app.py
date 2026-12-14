@@ -506,12 +506,20 @@ with tabs[1]:
                 else:
                     st.info("Nenhum problema específico foi apontado pelo modelo.")
             scores = audit_result.get("avaliacao", {})
-            if scores:
+            if isinstance(scores, dict) and scores:
                 st.markdown("**Avaliação por critério (0 a 5)**")
-                score_rows = [{"Critério": k.replace("_", " ").title(),
-                               "Nota": (f"{v:.1f}" if isinstance(v, (int, float)) else "Não avaliado")}
-                              for k, v in scores.items()]
-                st.dataframe(pd.DataFrame(score_rows), width="stretch", hide_index=True)
+                score_labels = {
+                    "qualidade_cadastral": "Qualidade cadastral",
+                    "reputacao_informada": "Reputação informada",
+                    "completude_contato": "Completude do contato",
+                    "potencial_de_prospeccao": "Potencial de prospecção",
+                }
+                score_keys = [key for key in score_labels if key in scores]
+                score_cols = st.columns(len(score_keys)) if score_keys else []
+                for col, key in zip(score_cols, score_keys):
+                    value = scores.get(key)
+                    display_value = f"{float(value):.1f}/5" if isinstance(value, (int, float)) else "Não avaliado"
+                    col.metric(score_labels[key], display_value)
             st.markdown("**Oportunidades**")
             for item in audit_result.get("oportunidades", []):
                 st.write(f"• {item}")
