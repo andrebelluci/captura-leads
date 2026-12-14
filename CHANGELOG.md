@@ -4,6 +4,20 @@ Todas as mudanças relevantes do projeto são registradas neste arquivo. As data
 
 O projeto segue o versionamento semântico como referência: mudanças de interface e documentação podem receber versões menores; mudanças incompatíveis de banco ou operação devem ser destacadas antes da publicação.
 
+## [2.2.0] — 2026-12-14
+
+### Corrigido
+- Tratamento de HTTP 429 por esgotamento de cota com janela de recuperação longa.
+- Leitura do cabeçalho `Retry-After`, dos detalhes `retryDelay` e de mensagens textuais do tipo `Please retry in 3h...`, incluindo segundos fracionários.
+- Pausa global da fila quando o Google informa que a cota foi esgotada, evitando chamadas repetidas e falhas artificiais nas empresas seguintes.
+- A tarefa que recebeu o 429 fica em espera até o instante indicado; não consome tentativas repetidamente durante a janela de cota.
+- Estado e horário de retomada persistidos no SQLite e exibidos na central Gemini.
+- Retomada automática quando a janela termina, se o processo do painel continuar ativo; após reinício, a fila pode ser retomada sem perder o horário salvo.
+
+### Operação
+- A pausa por cota é diferente de falha definitiva. Não é necessário usar os botões de retentativa manual para um 429 de cota com prazo de recuperação.
+- O painel precisa permanecer aberto e o computador ligado para a retomada automática. Se fechar, reabra o painel e clique em retomar; o agendamento é recuperado do banco.
+
 ## [2.1.0] — 2026-12-13
 
 ### Adicionado
