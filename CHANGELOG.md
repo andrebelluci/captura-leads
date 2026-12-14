@@ -1,5 +1,19 @@
 # Changelog — ABMSOL Captura de Leads
 
+## [2.3.1] — 2026-12-14
+
+### Corrigido
+- Avaliação preliminar sem site cadastrado agora diferencia lacunas do CRM de problemas comprovados da empresa.
+- Incluídos critérios próprios para avaliação cadastral, reputação informada, completude de contato e potencial de prospecção; notas sem evidência suficiente ficam como não avaliadas.
+- Recomendações de serviços filtradas para o catálogo comercial atual da ABMSOL.
+- Interface separa lacunas cadastrais de problemas observados em auditorias de sites.
+- Dados cadastrais preliminares passam a ser exibidos em tabela legível, em vez de bloco JSON.
+- Legenda de avaliação preliminar deixa de exibir “HTTP None”.
+
+### Alterado
+- Prompt da avaliação preliminar reforça que ausência de site no CRM não prova inexistência de site e proíbe inferências não sustentadas.
+- Texto da seção de auditoria esclarece as duas modalidades de avaliação.
+
 Todas as mudanças relevantes do projeto são registradas neste arquivo. As datas abaixo indicam quando a alteração foi consolidada na documentação; etapas antigas sem registro de commit foram agrupadas como histórico anterior.
 
 O projeto segue o versionamento semântico como referência: mudanças de interface e documentação podem receber versões menores; mudanças incompatíveis de banco ou operação devem ser destacadas antes da publicação.
