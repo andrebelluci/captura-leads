@@ -59,6 +59,24 @@ A ausência de um site nos dados capturados não prova que a empresa não tenha 
 - A análise usa os dados já cadastrados no CRM.
 - A pontuação representa potencial comercial preliminar; não é uma métrica oficial de SEO, posição no Google ou garantia de conversão.
 
+### Auditoria digital sob demanda no CRM
+
+Na ficha individual de cada lead, a seção **Auditoria digital do site** permite solicitar uma avaliação somente quando a empresa estiver em consideração para prospecção.
+
+Para empresas com site cadastrado:
+- Abre o site com Chromium/Playwright.
+- Captura versões desktop e mobile.
+- Extrai título, meta description, idioma, headings, texto visível, links, formulários e chamadas de contato identificáveis.
+- Envia as capturas e os dados extraídos ao Gemini para avaliação visual e de conteúdo.
+- Registra resumo, pontos fortes, problemas com evidências, oportunidades, critérios avaliados, dados não verificados e serviços ABMSOL sugeridos.
+- Preserva cada execução no histórico da empresa e guarda as imagens em `output/audits/`.
+
+Para empresas sem site cadastrado:
+- Permite uma avaliação preliminar com os dados já existentes no CRM (perfil Google/Maps, telefone, avaliações, segmento e observações).
+- Essa modalidade não navega na web e não prova que a empresa não tenha site; apenas aponta o que está ou não cadastrado.
+
+A auditoria não mede posição orgânica/local no Google, Core Web Vitals, velocidade laboratorial, acessibilidade completa nem menções em respostas de IA. Esses itens exigem verificações específicas e devem ser tratados em módulos posteriores. A avaliação visual é indicativa, não substitui auditoria técnica especializada.
+
 ### Processamento contínuo
 
 A aba **Inteligência Gemini** também funciona como central de processamento:
@@ -183,7 +201,7 @@ Antes de substituir o resultado atual de um lead, o processador grava uma cópia
 | Caminho | Finalidade |
 |---|---|
 | `app.py` | Interface Streamlit, CRM e integração das telas |
-| `gemini_worker.py` | Fila, processamento contínuo, retentativas e histórico |
+| `gemini_worker.py` | Fila, processamento contínuo, retentativas e histórico |\n| `site_audit.py` | Auditoria visual/técnica sob demanda e histórico por empresa |
 | `main.py` | Interface de linha de comando |
 | `src/` | Configurações, modelos, captura e exportação |
 | `data/categorias.json` | Grupos e categorias de pesquisa |
