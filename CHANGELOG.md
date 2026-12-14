@@ -1,5 +1,21 @@
 # Changelog — ABMSOL Captura de Leads
 
+## [2.3.2] — 2026-12-14
+
+### Corrigido
+- A avaliação preliminar não solicita ao Gemini que transcreva novamente a quantidade de avaliações; o modelo deve se referir à métrica sem reproduzir o número, evitando erros como 1.428 virar 142,8.
+- Nota e quantidade de avaliações são exibidas diretamente a partir dos valores originais armazenados no CRM.
+- A quantidade de avaliações é formatada como número inteiro na interface, preservando o valor de origem.
+- Indicadores da avaliação preliminar são apresentados em métricas visuais individuais, com indicação explícita de “Não avaliado” quando não há evidência suficiente.
+- Dados cadastrais/técnicos da avaliação preliminar são exibidos em texto simples, com quebras de linha reais, evitando renderização de tabela e sequências literais `\\n`.
+- Reforçadas as instruções para não inferir autoridade, visibilidade, liderança ou relevância local apenas a partir de nota e quantidade de avaliações.
+
+### Estabilidade
+- Histórico de auditorias anteriores preservado; as correções não apagam nem sobrescrevem avaliações já registradas.
+- Avaliação preliminar permanece separada da auditoria visual de sites e não realiza navegação externa.
+- Interface e apresentação foram verificadas pelo usuário após atualização local; esta versão fecha o escopo da avaliação cadastral preliminar.
+
+
 ## [2.3.1] — 2026-12-14
 
 ### Corrigido
