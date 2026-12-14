@@ -1,0 +1,224 @@
+from __future__ import annotations
+
+import base64
+import ipaddress
+import json
+import re
+import socket
+import sqlite3
+from datetime import datetime
+from pathlib import Path
+from urllib.parse import urlparse
+
+import requests
+from playwright.sync_api import sync_playwright, TimeoutError as PlaywrightTimeoutError
+
+
+def _is_public_host(host: str) -> bool:
+    if not host:
+        return False
+    if host.lower() in {"localhost", "localhost.localdomain"}:
+        return False
+    try:
+        addresses = {ipaddress.ip_address(host.split("%")[0])}
+    except ValueError:
+        try:
+            addresses = {
+                ipaddress.ip_address(item[4][0].split("%")[0])
+                for item in socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)
+            }
+        except Exception:
+            return False
+    return bool(addresses) and all(
+        ip.is_global and not ip.is_private and not ip.is_loopback and
+        not ip.is_link_local and not ip.is_reserved and not ip.is_multicast
+        for ip in addresses
+    )
+
+
+def _validate_url(raw_url: str) -> str:
+    url = (raw_url or "").strip()
+    if not url:
+        raise ValueError("Esta empresa não possui um endereço de site cadastrado.")
+    if not re.match(r"^https?://", url, flags=re.I):
+        url = "https://" + url
+    parsed = urlparse(url)
+    if parsed.scheme not in {"http", "https"}:
+        raise ValueError("O endereço precisa usar HTTP ou HTTPS.")
+    if not parsed.hostname or not _is_public_host(parsed.hostname):
+        raise ValueError("Por segurança, a auditoria só acessa domínios públicos. Endereço local ou privado bloqueado.")
+    return url
+
+
+def _safe_route(route):
+    try:
+        parsed = urlparse(route.request.url)
+        if parsed.scheme not in {"http", "https", "data", "blob", "about"}:
+            route.abort()
+            return
+        if parsed.hostname and not _is_public_host(parsed.hostname):
+            route.abort()
+            return
+        route.continue_()
+    except Exception:
+        route.abort()
+
+
+def _image_part(path: Path) -> dict:
+    return {
+        "inline_data": {
+            "mime_type": "image/png",
+            "data": base64.b64encode(path.read_bytes()).decode("ascii"),
+        }
+    }
+
+
+def run_site_audit(db_path: Path, lead: dict, api_key: str, model: str, output_dir: Path) -> dict:
+    url = _validate_url(str(lead.get("site") or ""))
+    stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    audit_dir = output_dir / "audits" / f"lead_{int(lead['id'])}"
+    audit_dir.mkdir(parents=True, exist_ok=True)
+    desktop_path = audit_dir / f"{stamp}_desktop.png"
+    mobile_path = audit_dir / f"{stamp}_mobile.png"
+
+    page_data = {}
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=True)
+        context = browser.new_context(
+            viewport={"width": 1440, "height": 1000},
+            device_scale_factor=1,
+            ignore_https_errors=True,
+            locale="pt-BR",
+        )
+        page = context.new_page()
+        page.route("**/*", _safe_route)
+        response = None
+        try:
+            response = page.goto(url, wait_until="domcontentloaded", timeout=45000)
+            try:
+                page.wait_for_load_state("networkidle", timeout=8000)
+            except PlaywrightTimeoutError:
+                pass
+            page.wait_for_timeout(1200)
+            final_url = page.url
+            if not _is_public_host(urlparse(final_url).hostname or ""):
+                raise ValueError("O site redirecionou para um endereço não público. Auditoria bloqueada por segurança.")
+            desktop_path.parent.mkdir(parents=True, exist_ok=True)
+            page.screenshot(path=str(desktop_path), full_page=True, animations="disabled", timeout=30000)
+            page_data = page.evaluate("""() => {
+              const text = (document.body?.innerText || '').replace(/\\s+/g, ' ').trim();
+              const meta = document.querySelector('meta[name="description"]')?.content || '';
+              const viewport = document.querySelector('meta[name="viewport"]')?.content || '';
+              const headings = [...document.querySelectorAll('h1,h2,h3')].slice(0,30).map(x => x.innerText.trim()).filter(Boolean);
+              const links = [...document.querySelectorAll('a[href]')];
+              const ctas = links.filter(a => /whatsapp|wa\\.me|contato|contact|orçamento|orcamento|agendar|ligar|telefone/i.test((a.innerText || '') + ' ' + a.href)).slice(0,20).map(a => ({text:(a.innerText||'').trim().slice(0,100),href:a.href}));
+              return {
+                title: document.title || '',
+                description: meta,
+                viewport,
+                language: document.documentElement.lang || '',
+                headings,
+                text_excerpt: text.slice(0,12000),
+                link_count: links.length,
+                image_count: document.images.length,
+                form_count: document.forms.length,
+                ctas,
+                canonical: document.querySelector('link[rel="canonical"]')?.href || '',
+                robots: document.querySelector('meta[name="robots"]')?.content || ''
+              };
+            }""")
+            status_code = response.status if response else None
+            # Mobile capture in a separate context, preserving the same destination and safety routing.
+            mobile = context.new_page()
+            mobile.set_viewport_size({"width": 390, "height": 844})
+            mobile.goto(final_url, wait_until="domcontentloaded", timeout=45000)
+            try:
+                mobile.wait_for_load_state("networkidle", timeout=6000)
+            except PlaywrightTimeoutError:
+                pass
+            mobile.wait_for_timeout(700)
+            mobile.screenshot(path=str(mobile_path), full_page=True, animations="disabled", timeout=30000)
+            mobile.close()
+        finally:
+            context.close()
+            browser.close()
+
+    prompt = f"""Você é auditor de presença digital da ABMSOL. Avalie o site com rigor e sem inventar fatos.
+Use as capturas desktop/mobile e os dados extraídos do HTML. Diferencie observação visual, evidência técnica e hipótese.
+Não afirme posição no Google, indexação, velocidade medida ou acessibilidade completa se isso não foi medido.
+Não confunda ausência de um botão visível na captura com inexistência em todo o site.
+Avalie: impressão visual e profissionalismo, clareza da proposta, navegação, experiência mobile visível,
+conteúdo e hierarquia, chamadas para ação/contato, sinais de confiança e SEO on-page básico observável.
+Retorne JSON válido com:
+resumo (até 100 palavras),
+pontos_fortes (lista),
+problemas_observados (lista de objetos com problema, evidencia e impacto_comercial),
+oportunidades (lista),
+avaliacao (objeto com design, clareza, navegacao, mobile, conversao, conteudo, seo_on_page; valores entre 0 e 5 ou null),
+dados_nao_verificados (lista),
+servicos_abmsol_sugeridos (lista limitada a sites sob medida, presença no Google e nas IAs, sistemas sob medida,
+suporte de TI, plano mensal, Instagram básico),
+abordagem_comercial (até 80 palavras).
+Se algo não puder ser verificado, escreva isso explicitamente. Não prometa ranking, vendas ou prazos.
+Empresa: {lead.get('empresa')}
+Cidade: {lead.get('cidade')}
+Segmento: {lead.get('segmento')}
+URL final: {page.url if 'page' in locals() else url}
+HTTP status inicial: {status_code}
+Dados extraídos: {json.dumps(page_data, ensure_ascii=False)}
+"""
+    api_url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+    payload = {
+        "contents": [{
+            "parts": [
+                {"text": prompt},
+                _image_part(desktop_path),
+                _image_part(mobile_path),
+            ]
+        }],
+        "generationConfig": {"temperature": 0.2, "responseMimeType": "application/json"},
+    }
+    response = requests.post(api_url, params={"key": api_key}, json=payload, timeout=120)
+    if response.status_code != 200:
+        try:
+            message = response.json().get("error", {}).get("message", response.text)
+        except Exception:
+            message = response.text
+        raise RuntimeError(f"Gemini HTTP {response.status_code}: {str(message)[:1200]}")
+    body = response.json()
+    result_text = body["candidates"][0]["content"]["parts"][0]["text"]
+    result = json.loads(result_text)
+    audit = {
+        "url": url,
+        "final_url": page.url if 'page' in locals() else url,
+        "http_status": status_code,
+        "captured_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "desktop_screenshot": str(desktop_path.relative_to(output_dir.parent)),
+        "mobile_screenshot": str(mobile_path.relative_to(output_dir.parent)),
+        "page_data": page_data,
+        "result": result,
+        "model": model,
+    }
+    with sqlite3.connect(str(db_path), timeout=30) as con:
+        con.execute("""INSERT INTO site_audit_history
+          (lead_id,audited_at,site_url,final_url,http_status,model,result_json,page_data_json,desktop_screenshot,mobile_screenshot)
+          VALUES(?,?,?,?,?,?,?,?,?,?)""", (
+            int(lead["id"]), audit["captured_at"], url, audit["final_url"], status_code, model,
+            json.dumps(result, ensure_ascii=False), json.dumps(page_data, ensure_ascii=False),
+            str(desktop_path), str(mobile_path)
+        ))
+    return audit
+
+
+def get_site_audits(db_path: Path, lead_id: int) -> list[dict]:
+    with sqlite3.connect(str(db_path), timeout=30) as con:
+        con.row_factory = sqlite3.Row
+        rows = con.execute("""SELECT * FROM site_audit_history WHERE lead_id=?
+          ORDER BY id DESC""", (int(lead_id),)).fetchall()
+    output = []
+    for row in rows:
+        item = dict(row)
+        item["result"] = json.loads(item.pop("result_json") or "{}")
+        item["page_data"] = json.loads(item.pop("page_data_json") or "{}")
+        output.append(item)
+    return output
