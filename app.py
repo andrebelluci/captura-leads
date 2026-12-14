@@ -209,7 +209,7 @@ def find_existing(con, row: dict):
 
 def upsert_lead(row: dict) -> tuple[int, bool]:
     mapping = {
-        "empresa": ["empresa", "nome", "nome fantasia"],
+        "empresa": ["empresa", "nome"],
         "cidade": ["cidade"],
         "cnpj": ["cnpj"],
         "razao_social": ["razão social", "razao social"],
@@ -264,7 +264,9 @@ def upsert_lead(row: dict) -> tuple[int, bool]:
         if existing_id:
             # Update factual capture fields only; preserve CRM workflow and prior AI analysis.
             fields = ["telefone", "site", "avaliacao_google", "numero_avaliacoes", "perfil_google",
-                      "link_alternativo", "place_id", "origem", "data_coleta"]
+                      "link_alternativo", "place_id", "origem", "data_coleta", "cnpj",
+                      "razao_social", "nome_fantasia", "endereco", "email_publico",
+                      "cnae_principal", "situacao_cadastral"]
             updates = {k: record[k] for k in fields if record.get(k)}
             if updates:
                 sql = ", ".join(f"{k}=?" for k in updates)
