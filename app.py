@@ -418,6 +418,16 @@ def apply_google_place(lead_id: int, result: dict) -> list[str]:
     return applied
 
 
+def get_enrichment_history(lead_id: int) -> list[dict]:
+    with db() as con:
+        rows = con.execute(
+            """SELECT checked_at, provider, cnpj, applied_fields_json
+               FROM lead_enrichment_history WHERE lead_id=? ORDER BY id DESC LIMIT 10""",
+            (int(lead_id),)
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+
 def gemini_analyze(lead: dict) -> dict:
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip()
@@ -724,6 +734,19 @@ with tabs[1]:
                 f"Fonte CNPJ: {clean(selected.get('cnpj_source','')) or 'Não consultada'} · "
                 f"Última consulta: {clean(selected.get('cnpj_checked_at','')) or '—'}"
             )
+            enrichment_history = get_enrichment_history(selected_id)
+            if enrichment_history:
+                st.markdown("**Histórico de enriquecimento**")
+                for history_item in enrichment_history:
+                    try:
+                        applied_names = json.loads(history_item.get("applied_fields_json") or "[]")
+                    except (TypeError, ValueError):
+                        applied_names = []
+                    applied_text = ", ".join(applied_names) if applied_names else "Consulta registrada; nenhum campo vazio foi alterado"
+                    st.caption(
+                        f"{history_item.get('checked_at')} · {history_item.get('provider')} · "
+                        f"CNPJ {history_item.get('cnpj') or 'não informado'} · {applied_text}"
+                    )
 
         st.divider()
         st.markdown("### Auditoria digital do site")
