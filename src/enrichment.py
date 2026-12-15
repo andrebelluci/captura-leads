@@ -185,7 +185,7 @@ def lookup_cnpj(cnpj: str, timeout: int = 20) -> dict[str, Any]:
 
 
 def gemini_grounded_research(prompt, api_key, model="gemini-2.5-flash", timeout=90):
-    """Pesquisa web pública com Gemini Google Search grounding e retorna fontes."""
+    """Analisa evidências públicas fornecidas e retorna dados estruturados."""
     if not str(api_key or "").strip():
         raise ValueError("Configure GEMINI_API_KEY no .env.")
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
