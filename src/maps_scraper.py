@@ -122,6 +122,32 @@ class MapsScraper:
             if self._playwright:
                 self._playwright.stop()
 
+    def search_business(self, name: str, city: str, *, max_results: int = 5, delay: float = 1.5) -> list[dict[str, Any]]:
+        """Pesquisa uma empresa específica no Maps e retorna candidatos para confirmação manual."""
+        if self._page is None: raise RuntimeError("Use MapsScraper como context manager.")
+        if not name.strip() or not city.strip(): raise ValueError("Nome da empresa e cidade são necessários.")
+        query = f"{name.strip()} {city.strip()}"
+        url = "https://www.google.com/maps/search/" + urllib.parse.quote_plus(query)
+        self._page.goto(url, wait_until="domcontentloaded", timeout=90_000)
+        self._dismiss_consent()
+        self._page.wait_for_timeout(2500)
+        feed = self._page.locator('div[role="feed"]').first
+        if feed.count() == 0:
+            lead = self._extract_from_panel("Empresa", city.strip())
+            return [lead.model_dump(mode="json")] if lead else []
+        hrefs = self._collect_result_links(feed, max_items=max_results, delay=delay)
+        results: list[dict[str, Any]] = []
+        for href in hrefs:
+            try:
+                self._page.goto(href, wait_until="domcontentloaded", timeout=60_000)
+                self._page.wait_for_timeout(1500)
+                lead = self._extract_from_panel("Empresa", city.strip())
+                if lead: results.append(lead.model_dump(mode="json"))
+            except Exception as exc:
+                console.print(f"    [yellow]Falha ao abrir candidato do Maps:[/] {exc}")
+            time.sleep(delay)
+        return results
+
     def collect(self, config: SearchConfig) -> list[Lead]:
         if self._page is None:
             raise RuntimeError("Use MapsScraper como context manager.")
