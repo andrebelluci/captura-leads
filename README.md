@@ -315,3 +315,12 @@ Dentro da aba CRM, cada lead é organizado em quatro abas: **Prospecção** (res
 A ficha de prospecção prioriza a identificação do decisor e de canais profissionais. Telefone comercial não é tratado automaticamente como telefone direto do decisor nem como WhatsApp. A ausência de site no CRM é um sinal para verificar, não prova de que a empresa não tenha site.
 
 As auditorias passaram a priorizar a oferta de criação/melhoria de sites e, quando houver evidência, presença no Google e nas IAs. Outros serviços só devem ser sugeridos quando os dados apresentarem uma necessidade específica.
+
+
+### Assistente comercial e Academia de Prospecção
+
+A aba CRM inclui um roteiro guiado por etapa da conversa e um copiloto Gemini sem Search Grounding. O usuário pode colar a resposta recebida do lead; o Gemini interpreta o contexto, sugere uma resposta respeitosa, identifica possível objeção, propõe uma pergunta opcional de aprendizado e recomenda o próximo passo. O usuário revisa e envia manualmente.
+
+As interações ficam em tabela própria no SQLite, separadas das observações gerais do lead. São registrados etapa, canal, mensagem, resposta, resultado, objeção, aprendizado e próxima ação. Pedido explícito para não receber contato marca o lead como **Não contatar**. Retornos futuros só devem ser registrados quando combinados com o potencial cliente.
+
+A Academia de prospecção reúne o método comercial consultivo de sete etapas e exemplos de respostas a objeções recuperados da planilha ABMSOL_CRM_Prospeccao_Consolidado_lote6_metodo_comercial.xlsx. Também apresenta métricas agregadas de interações e motivos de objeção para aprendizado. O copiloto usa a chave Gemini já configurada e continua sujeito às cotas da API; não realiza envio automático de mensagens.
