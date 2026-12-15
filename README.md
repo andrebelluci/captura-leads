@@ -63,6 +63,14 @@ O módulo **Enriquecimento cadastral por CNPJ** consulta a BrasilAPI (`/api/cnpj
 O bloco **Pesquisar empresa e contato comercial no Google Maps** usa Google Places API (New), quando GOOGLE_PLACES_API_KEY está configurada e a API está habilitada no projeto Google Cloud. A pesquisa por nome e cidade pode retornar telefone comercial público, site, perfil Maps, endereço e métricas do local. A chamada é manual e pode gerar cobrança conforme os campos solicitados e o plano Google Cloud. O usuário escolhe a correspondência correta e confirma a aplicação; dados existentes não são sobrescritos.
 
 O histórico registra fonte, data da consulta e campos aplicados. O Gemini pode usar os dados enriquecidos em novas análises, mas a consulta cadastral e a pesquisa Places não fornecem, por si só, celular pessoal de sócio. O QSA identifica participantes e qualificações; contato individual só deve ser registrado quando publicado para uso profissional e com origem documentada. Dados públicos podem estar desatualizados e devem ser conferidos antes da prospecção.
+### Pesquisa pública com Gemini e Google Search
+
+Na ficha do lead, o enriquecimento inteligente usa Gemini com Google Search grounding para pesquisar CNPJ, evidências de correspondência e presença digital pública. Os resultados incluem fontes e precisam ser conferidos antes de consultar a BrasilAPI. A BrasilAPI valida o CNPJ e retorna o QSA.
+
+Após obter o QSA, o usuário pode solicitar uma segunda pesquisa Gemini por contatos profissionais publicamente divulgados dos sócios: telefone comercial, WhatsApp somente quando a fonte o identifica explicitamente, e-mail profissional e perfis ou páginas profissionais. A pesquisa também procura site, Linktree, Beacons, Doctoralia, redes sociais e páginas de agendamento. Não busca CPF, endereço residencial nem telefone pessoal privado, e não infere WhatsApp apenas pelo número. Fontes e resultados são armazenados no cadastro local.
+
+O Google Maps continua sendo uma fonte separada para telefone comercial, site, perfil, endereço e avaliações do estabelecimento. A pesquisa fundamentada depende de disponibilidade e permissões da Gemini API; resultados sem fonte verificável não devem ser tratados como confirmados.
+
 ### Análise com Gemini
 
 - Análise individual ou em lotes pela interface.
