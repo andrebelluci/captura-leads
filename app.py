@@ -40,6 +40,17 @@ def slug(value: str) -> str:
     return re.sub(r"[^a-zA-Z0-9_-]+", "-", value).strip("-").lower() or "cidade"
 
 
+
+
+def is_empresario_individual(natureza: str = "", codigo: str = "") -> bool:
+    """Reconhece Empresário Individual por descrição ou código oficial 213-5."""
+    normalized = unicodedata.normalize("NFKD", str(natureza or ""))
+    normalized = "".join(ch for ch in normalized if not unicodedata.combining(ch))
+    normalized = re.sub(r"[^a-z0-9]+", "", normalized.casefold())
+    code = re.sub(r"\\D", "", str(codigo or ""))
+    return "empresarioindividual" in normalized or code == "2135"
+
+
 def db() -> sqlite3.Connection:
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     con = sqlite3.connect(DB_PATH)
@@ -401,7 +412,7 @@ def apply_cnpj_enrichment(lead_id: int, result: dict) -> list[str]:
         updates["qsa_json"] = json.dumps(qsa_items, ensure_ascii=False)
         updates["dados_complementares_json"] = json.dumps(complementary, ensure_ascii=False)
         # Empresário Individual não possui QSA societário; a própria pessoa titular é o contato-alvo.
-        individual_nature = "empresario individual" in legal_nature.casefold() or "213-5" in legal_nature
+        individual_nature = is_empresario_individual(legal_nature, complementary.get("codigo_natureza_juridica"))
         if individual_nature and not qsa_items:
             legal_name = clean(result.get("razao_social"))
             if legal_name and not clean(row["owner_name"]):
@@ -1075,7 +1086,7 @@ with tabs[1]:
                 except (TypeError, ValueError):
                     legal_dossier = {}
                 legal_nature = clean(legal_dossier.get("natureza_juridica"))
-                is_individual = "empresario individual" in legal_nature.casefold() or "213-5" in legal_nature
+                is_individual = is_empresario_individual(legal_nature, legal_dossier.get("codigo_natureza_juridica"))
                 owner_name = clean(selected.get("owner_name"))
                 if qsa_items:
                     for partner in qsa_items:
