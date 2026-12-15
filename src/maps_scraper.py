@@ -173,7 +173,7 @@ class MapsScraper:
                 continue
 
         # O CNPJ pode aparecer formatado ou apenas com 14 dígitos no snippet.
-        pattern = re.compile(r"(?<!\\d)(\\d{2}\\.?\\d{3}\\.?\\d{3}/?\\d{4}-?\\d{2})(?!\\d)")
+        pattern = re.compile(r"(?<!\d)(\d{2}\.?\d{3}\.?\d{3}/?\d{4}-?\d{2})(?!\d)")
         candidates = []
         seen = set()
         for match in pattern.finditer(body):
