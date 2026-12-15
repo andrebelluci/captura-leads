@@ -1,3 +1,18 @@
+## [2.10.0] - 2026-12-15
+
+### Adicionado
+- Assistente de conversa na ficha de prospecção com mensagens orientadas por etapa comercial.
+- Copiloto Gemini sem Search Grounding para interpretar respostas coladas pelo usuário, sugerir respostas, perguntas de aprendizado e próximos passos.
+- Registro persistente de interações comerciais em tabela SQLite separada: canal, etapa, mensagem, resposta, resultado, objeção, aprendizado e próxima ação.
+- Pedido explícito de não contato marca o lead como **Não contatar**.
+- Academia comercial com método consultivo de sete etapas, exemplos de objeções e métricas agregadas de interações e motivos de recusa.
+- Acompanhamento futuro registrado apenas quando combinado com o lead.
+
+### Privacidade e controle
+- O sistema não envia mensagens automaticamente; o usuário revisa e envia.
+- O copiloto não usa Search Grounding e depende da cota disponível da Gemini API.
+- Interações são preservadas separadamente das observações gerais e dos dados cadastrais dos leads.
+
 ## [2.9.0] - 2026-12-15
 
 ### Alterado
