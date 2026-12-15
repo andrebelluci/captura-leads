@@ -1,3 +1,19 @@
+## [2.7.0] - 2026-12-15
+
+### Adicionado
+- Pesquisa de CNPJ e presença digital usando Gemini com Google Search grounding, exibindo evidências, fontes e consultas realizadas.
+- Confirmação do CNPJ antes da validação cadastral e obtenção do QSA pela BrasilAPI.
+- Pesquisa complementar de contatos profissionais públicos dos sócios identificados no QSA.
+- Identificação de telefone profissional, e-mail, links profissionais e WhatsApp somente quando explicitamente publicado pela fonte.
+- Pesquisa de site, Linktree, Beacons, Doctoralia, redes sociais e páginas de agendamento.
+- Persistência local dos resultados e fontes da pesquisa Gemini.
+
+### Privacidade e confiabilidade
+- Não pesquisa CPF, endereço residencial ou telefone pessoal privado de sócios.
+- Não presume que um número tenha WhatsApp sem evidência pública explícita.
+- Resultados sem fontes verificáveis não devem ser considerados confirmados; CNPJ exige confirmação antes da consulta à BrasilAPI.
+- Google Maps permanece independente para atualização dos dados comerciais do estabelecimento.
+
 ## [2.6.1] - 2026-12-15
 
 ### Corrigido
