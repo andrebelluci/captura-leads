@@ -654,9 +654,13 @@ with tabs[1]:
                         "Pesquise na web com Google Search a empresa brasileira "
                         + clean(selected["empresa"]) + " em " + clean(selected["cidade"])
                         + ". Identifique o CNPJ somente se houver fonte pública que associe claramente "
-                        + "o número a esta empresa. Retorne JSON: {\"cnpj_candidatos\":[{\"cnpj\":\"14 dígitos\","
-                        + "\"razao_social\":\"\",\"nome_fantasia\":\"\",\"endereco\":\"\",\"evidencia\":\"\","
-                        + "\"fonte_url\":\"\",\"confianca\":\"alta|media|baixa\"}]}. "
+                        + "o número a esta empresa. Pesquise também site oficial, Linktree, Beacons, Doctoralia, "
+                        + "Instagram, Facebook, LinkedIn, páginas de agendamento e diretórios profissionais. "
+                        + "Retorne JSON: {\"cnpj_candidatos\":[{\"cnpj\":\"14 dígitos\",\"razao_social\":\"\","
+                        + "\"nome_fantasia\":\"\",\"endereco\":\"\",\"evidencia\":\"\",\"fonte_url\":\"\","
+                        + "\"confianca\":\"alta|media|baixa\"}],\"presenca_digital\":[{\"tipo\":\"site|linktree|beacons|"
+                        + "doctoralia|instagram|facebook|linkedin|agendamento|diretorio|outro\",\"nome\":\"\","
+                        + "\"url\":\"\",\"descricao\":\"\",\"fonte_url\":\"\"}]}. "
                         + "Não invente dados nem confunda homônimos."
                     )
                     with st.spinner("Gemini pesquisando o CNPJ em fontes públicas..."):
@@ -715,6 +719,23 @@ with tabs[1]:
                     st.markdown(f"- [{source.get('title')}]({source.get('url')})")
                 if selected_cnpj_candidate.get("url"):
                     st.markdown(f"[Abrir resultado original do Google]({selected_cnpj_candidate['url']})")
+
+            if research := st.session_state.get(f"gemini_company_result_{selected_id}", {}):
+                digital_links = research.get("presenca_digital", [])
+                if digital_links:
+                    st.markdown("**Links e presença digital encontrados pelo Gemini**")
+                    for item in digital_links:
+                        label = f"{item.get('tipo') or 'link'} — {item.get('nome') or item.get('url') or 'Resultado'}"
+                        if item.get("url"):
+                            st.markdown(f"- [{label}]({item['url']})")
+                        if item.get("descricao"):
+                            st.caption(item["descricao"])
+                for source in research.get("_fontes", [])[:12]:
+                    st.markdown(f"- [{source.get('title')}]({source.get('url')})")
+                if research.get("_consultas_google"):
+                    st.caption("Pesquisas do Gemini: " + " · ".join(research["_consultas_google"][:8]))
+                if research.get("_sugestoes_google_html"):
+                    st.markdown(research["_sugestoes_google_html"], unsafe_allow_html=True)
 
             selected_map = None
             if maps_results:
