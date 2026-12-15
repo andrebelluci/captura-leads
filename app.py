@@ -693,6 +693,26 @@ with tabs[1]:
             }
             stage = st.selectbox("Etapa da conversa", sales_stage_options, key=f"sales_stage_{selected_id}")
             base_message = sales_templates[stage].replace("[empresa]", clean(selected["empresa"])).replace("[segmento]", clean(selected["segmento"]) or "seu segmento").replace("[cidade]", clean(selected["cidade"]))
+            if stage == "Primeiro contato" and not clean(selected.get("site")):
+                base_message = (
+                    f"Olá, tudo bem? Meu nome é [nome], falo pela ABMSOL. Conheci a {clean(selected['empresa'])} "
+                    f"enquanto pesquisava empresas de {clean(selected['segmento']) or 'sua região'} em {clean(selected['cidade'])}. "
+                    "Ao procurar informações sobre a empresa, não consegui identificar um site próprio. Pode ser que exista e eu não tenha localizado. "
+                    "Vocês têm um site atualmente ou concentram a apresentação dos serviços em outros canais?"
+                )
+            elif stage == "Primeiro contato" and clean(selected.get("site")):
+                latest_audits = get_site_audits(DB_PATH, selected_id)
+                observed = []
+                if latest_audits:
+                    observed = latest_audits[0]["result"].get("problemas_observados", [])
+                if observed:
+                    first_problem = observed[0]
+                    evidence_text = first_problem.get("problema", "") if isinstance(first_problem, dict) else str(first_problem)
+                    base_message = (
+                        f"Olá, tudo bem? Meu nome é [nome], falo pela ABMSOL. Conheci a {clean(selected['empresa'])} "
+                        f"e dei uma olhada no site de vocês. Notei um ponto específico que talvez valha revisar: {evidence_text}. "
+                        "Posso compartilhar uma observação rápida para vocês avaliarem?"
+                    )
             st.text_area("Mensagem sugerida (edite antes de enviar)", value=base_message, height=135, key=f"sales_message_{selected_id}")
             st.caption("A mensagem é um ponto de partida. Use apenas fatos confirmados, faça uma pergunta por vez e não envie diagnóstico sem autorização.")
             with st.expander("Copiloto Gemini: recebi uma resposta do lead"):
