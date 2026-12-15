@@ -1,3 +1,16 @@
+## [2.8.0] - 2026-12-15
+
+### Alterado
+- Removido Google Search Grounding das chamadas Gemini API para evitar a cota separada que retornava HTTP 429 em projetos sem acesso gratuito.
+- A coleta de evidências passa a ser feita por Playwright em páginas públicas e resultados do Google; Gemini API sem ferramenta de pesquisa interpreta o conteúdo coletado.
+- Pesquisa de contatos dos sócios também coleta páginas públicas antes de enviar evidências ao Gemini.
+- URLs de origem permanecem associadas aos resultados para conferência.
+
+### Limitações
+- Gemini API continua sujeita aos limites gratuitos de chamadas e tokens.
+- Coleta pública pode ser limitada por CAPTCHA, bloqueios, páginas dinâmicas ou alterações no Google.
+- Sem evidência suficiente, o sistema não deve afirmar CNPJ ou contato como confirmado.
+
 ## [2.7.0] - 2026-12-15
 
 ### Adicionado
