@@ -1134,6 +1134,19 @@ with tabs[1]:
         with crm_tabs[4]:
             st.markdown("### Academia de prospecção ABMSOL")
             st.caption("Método consultivo recuperado da planilha comercial: conhecer, compreender, diagnosticar, contribuir, construir valor, decidir sem pressão e acompanhar.")
+            with db() as con:
+                totals = con.execute("SELECT COUNT(*) AS total, SUM(CASE WHEN outcome IN ('Positivo','Avançou para proposta','Cliente') THEN 1 ELSE 0 END) AS positives, SUM(CASE WHEN outcome IN ('Negativo','Não quer mais contato') THEN 1 ELSE 0 END) AS negatives FROM sales_interactions").fetchone()
+                common_reasons = con.execute("SELECT objection_reason, COUNT(*) AS n FROM sales_interactions WHERE objection_reason NOT IN ('','Não identificado') GROUP BY objection_reason ORDER BY n DESC LIMIT 5").fetchall()
+            k1,k2,k3 = st.columns(3)
+            k1.metric("Interações registradas", int(totals["total"] or 0))
+            k2.metric("Retornos positivos", int(totals["positives"] or 0))
+            k3.metric("Retornos negativos", int(totals["negatives"] or 0))
+            if common_reasons:
+                st.markdown("**Objeções mais registradas (para aprender, não pressionar)**")
+                for item in common_reasons:
+                    st.write(f"• {item['objection_reason']}: {item['n']}")
+            else:
+                st.caption("Ainda não há objeções registradas. Cada conversa registrada ajudará a identificar padrões.")
             method_rows = [
                 ("1. Conhecer", "Criar conexão respeitosa. Pesquisar a empresa e personalizar com um detalhe verdadeiro.", "Como vocês começaram? Quais serviços são mais importantes?"),
                 ("2. Compreender", "Entender objetivos, prioridades, clientes e dificuldades antes de sugerir serviço.", "Como os clientes novos conhecem vocês? O que gostariam de melhorar?"),
