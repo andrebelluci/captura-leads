@@ -284,3 +284,12 @@ Consulte [CHANGELOG.md](CHANGELOG.md) para o histórico consolidado de funcional
 - A tarefa que recebeu o 429 fica aguardando até o horário de recuperação; as demais permanecem na fila.
 - O processador mostra o estado `quota_wait` e o horário previsto de retomada na interface.
 - Ao atingir o horário, a fila continua automaticamente, desde que o painel e o computador permaneçam ligados. Se o processo for fechado, basta reabrir o painel e retomar; o horário de espera está salvo no SQLite.
+
+
+### Enriquecimento automático por Google + BrasilAPI + Maps
+
+No detalhe de cada lead, a ação **Pesquisar CNPJ e atualizar dados no Google** pesquisa o nome da empresa e a cidade no Google, extrai CNPJs encontrados nos trechos públicos e apresenta os candidatos para confirmação. Após a confirmação, consulta a BrasilAPI para obter os dados cadastrais e o QSA e aplica os dados do Google Maps selecionado.
+
+O telefone comercial confirmado no Google Maps é atualizado mesmo quando já existe um telefone no CRM, permitindo corrigir números antigos. Site, endereço e demais campos factuais só preenchem campos vazios; informações existentes não são substituídas automaticamente. Resultados não encontrados permanecem como pendências para pesquisa manual.
+
+A extração depende do conteúdo que o Google disponibiliza na página de resultados e pode não localizar CNPJ em todos os casos. A confirmação humana é obrigatória; o sistema não presume que um CNPJ encontrado pertence à empresa sem validação.
