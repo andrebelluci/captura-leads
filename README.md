@@ -54,6 +54,8 @@ A ausência de um site nos dados capturados não prova que a empresa não tenha 
 
 ### Enriquecimento cadastral e contatos
 
+O botão **Enriquecer cadastro completo** executa, em um único fluxo, a consulta BrasilAPI pelo CNPJ (incluindo o QSA retornado pela mesma consulta) e a pesquisa da empresa no Google Maps via Playwright. Os resultados são apresentados para conferência e só são gravados após confirmação. Se uma fonte falhar ou não retornar determinado campo, ele fica pendente para pesquisa manual. O dossiê complementar preserva porte, natureza jurídica, capital social, data de abertura, CNAEs secundários, detalhes da situação cadastral, códigos públicos e endereço estruturado. As observações comerciais continuam separadas para anotações livres.
+
 Na ficha individual do CRM, o bloco **Dados comerciais e cadastrais** permite editar diretamente CNPJ, razão social, nome fantasia, telefone comercial, site, perfil Google/Maps, endereço, e-mail público, atividade principal, situação cadastral e contatos profissionais de responsáveis.
 
 O módulo **Enriquecimento cadastral por CNPJ** consulta a BrasilAPI (`/api/cnpj/v1/{cnpj}`), que disponibiliza dados cadastrais públicos e QSA. A consulta exige que o CNPJ seja conhecido; ela não localiza automaticamente o CNPJ pelo nome da empresa. A interface oferece um atalho de pesquisa por nome e cidade para ajudar a encontrar o número antes da consulta. Os resultados são exibidos para conferência e só são aplicados quando o usuário confirma. Campos já preenchidos não são sobrescritos. O QSA guarda nome, qualificação e datas societárias, sem armazenar CPF dos participantes.
