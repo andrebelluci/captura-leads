@@ -1,3 +1,16 @@
+## [2.9.0] - 2026-12-15
+
+### Alterado
+- Ficha do CRM organizada em abas: Prospecção, Cadastro, Enriquecimento e Auditoria.
+- Resumo de prospecção destaca oportunidade digital, decisores, canais profissionais e próxima ação, sem misturar dados técnicos.
+- Adicionado filtro de oportunidade digital para separar empresas sem site cadastrado das empresas com site.
+- Auditorias comerciais priorizam criação/melhoria de sites e presença no Google/IA quando sustentadas por evidências.
+- Auditoria preliminar sem site passa a considerar contatos e presença digital já pesquisados e armazenados no CRM.
+- Telefone comercial permanece distinto de contato direto do decisor e de WhatsApp confirmado.
+
+### Preservação
+- Nenhuma tabela ou lead existente foi removido; alterações de banco são aditivas e não exigem recriação do SQLite.
+
 ## [2.8.0] - 2026-12-15
 
 ### Alterado
