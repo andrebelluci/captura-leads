@@ -160,9 +160,17 @@ servicos_abmsol_sugeridos (lista limitada a sites sob medida, presença no Googl
 suporte de TI, plano mensal, Instagram básico),
 abordagem_comercial (até 80 palavras).
 Se algo não puder ser verificado, escreva isso explicitamente. Não prometa ranking, vendas ou prazos.
+FOCO COMERCIAL DA ABMSOL: a prospecção prioriza empresas sem site identificado no CRM ou com site claramente fraco. Se houver problemas observáveis, explique o impacto prático e sugira criação ou melhoria do site. Se o site for adequado, não invente defeitos nem force uma oferta. Presença no Google e nas IAs só deve ser sugerida quando houver evidência pertinente. Não sugira sistemas, suporte, plano mensal ou Instagram básico sem evidência específica.
+A abordagem comercial deve ser curta, respeitosa e baseada em um problema visível; não diga que a empresa perde clientes ou vendas sem prova.
 Empresa: {lead.get('empresa')}
 Cidade: {lead.get('cidade')}
 Segmento: {lead.get('segmento')}
+CNPJ: {lead.get('cnpj')}
+Razão social: {lead.get('razao_social')}
+Responsável cadastrado: {lead.get('owner_name')} | {lead.get('owner_role')}
+Telefone comercial: {lead.get('telefone')}
+Contato profissional: {lead.get('owner_professional_phone')} | {lead.get('owner_professional_email')}
+QSA: {lead.get('qsa_json')}
 URL final: {page.url if 'page' in locals() else url}
 HTTP status inicial: {status_code}
 Dados extraídos: {json.dumps(page_data, ensure_ascii=False)}
@@ -221,16 +229,20 @@ def run_presence_audit(db_path: Path, lead: dict, api_key: str, model: str) -> d
         {"nome": item.get("nome", ""), "qualificacao": item.get("qualificacao", "")}
         for item in qsa_data if isinstance(item, dict)
     ]
+    try:
+        gemini_research = json.loads(lead.get("gemini_research_json") or "{}")
+    except (TypeError, ValueError):
+        gemini_research = {}
+    contact_research = gemini_research.get("contatos_socios", {}) if isinstance(gemini_research, dict) else {}
+    digital_research = gemini_research.get("presenca_digital", []) if isinstance(gemini_research, dict) else []
     prompt = f"""Você é analista comercial de presença digital da ABMSOL. Faça uma AVALIAÇÃO PRELIMINAR, não uma auditoria de site.
 A empresa está sem URL de site cadastrada no CRM. Isso NÃO significa que ela não tenha site.
-Use exclusivamente os dados fornecidos. Não pesquise nem diga que pesquisou Google, Maps, redes sociais, concorrentes ou respostas de IA.
+Use exclusivamente os dados fornecidos, incluindo resultados e fontes públicas já coletados e armazenados pelo CRM. Não faça nova pesquisa externa nem diga que pesquisou agora Google, Maps, redes sociais, concorrentes ou respostas de IA.
 Separe fatos cadastrados, lacunas do cadastro e hipóteses. Não transforme dado ausente em defeito confirmado da empresa.
 Nota e quantidade de avaliações são apenas métricas de reputação informadas pelo CRM. Você pode descrevê-las literalmente como dados cadastrados, mas NÃO pode inferir nem afirmar "forte presença local", "relevância local", "autoridade local", "popularidade", visibilidade, posicionamento, liderança ou capacidade de atrair/converter clientes. Não use essas expressões nem equivalentes sem evidência externa específica — e esta avaliação não tem evidência externa.
 IMPORTANTE SOBRE NÚMEROS: não reescreva, arredonde, divida, converta nem estime valores numéricos do CRM. Para evitar erros de transcrição, NÃO repita a quantidade de avaliações em resumo, pontos fortes ou abordagem comercial; refira-se apenas a "quantidade de avaliações informada no CRM". A interface exibirá os valores originais separadamente, diretamente do cadastro.
 Se telefone ou perfil Google estiverem vazios, descreva apenas como 'não informado no CRM'.
-Não recomende tráfego pago, gestão de redes sociais, automação de marketing ou qualquer serviço fora deste catálogo EXATO:
-Criação de sites; Presença no Google e nas IAs; Sistemas sob medida; Suporte de TI; Plano mensal; Instagram básico.
-Escolha somente serviços que tenham relação direta com os dados disponíveis. Se não houver evidência suficiente, retorne lista vazia.
+FOCO DA PROSPECÇÃO: priorize Criação de sites quando houver evidência de que a empresa não possui site ou quando uma pesquisa armazenada confirmar essa ausência. Para site não cadastrado sem confirmação externa, trate como hipótese a verificar. Presença no Google e nas IAs só deve ser sugerida se os dados armazenados trouxerem evidência relevante. Não sugira Sistemas sob medida, Suporte de TI, Plano mensal ou Instagram básico sem evidência específica. Não recomende tráfego pago, gestão de redes sociais ou automação de marketing.
 Não invente problemas, avaliações, resultados, contatos ou necessidades.
 Retorne SOMENTE JSON válido com este esquema:
 {{
@@ -266,6 +278,8 @@ Site: {lead.get('site')}
 Nota Google: {lead.get('avaliacao_google')}
 Número de avaliações: {lead.get('numero_avaliacoes')}
 Contato profissional do responsável: {lead.get('owner_name')} | {lead.get('owner_role')} | {lead.get('owner_professional_phone')} | {lead.get('owner_professional_email')}
+Contatos públicos dos sócios pesquisados: {json.dumps(contact_research, ensure_ascii=False)}
+Presença digital previamente pesquisada: {json.dumps(digital_research, ensure_ascii=False)}
 Observações: {lead.get('observacoes')}
 """
     api_url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
