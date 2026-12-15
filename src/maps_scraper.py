@@ -199,8 +199,9 @@ class MapsScraper:
                     try:
                         href = anchor.get_attribute("href") or ""
                         title = (anchor.inner_text(timeout=400) or "").strip()
-                        if href.startswith("/url?"):
-                            params = urllib.parse.parse_qs(urllib.parse.urlparse(href).query)
+                        parsed_href = urllib.parse.urlparse(href)
+                        if href.startswith("/url?") or (parsed_href.path == "/url" and "google." in parsed_href.netloc):
+                            params = urllib.parse.parse_qs(parsed_href.query)
                             href = (params.get("q") or params.get("url") or [""])[0]
                         if href.startswith("http") and "google." not in urllib.parse.urlparse(href).netloc:
                             if href not in visited_urls and title:
