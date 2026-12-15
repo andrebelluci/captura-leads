@@ -181,3 +181,51 @@ def lookup_cnpj(cnpj: str, timeout: int = 20) -> dict[str, Any]:
         },
         "observacao_fonte": "A fonte pode ter defasagem. Confirme dados críticos antes de contato comercial.",
     }
+
+
+def gemini_grounded_research(prompt, api_key, model="gemini-2.5-flash", timeout=90):
+    """Pesquisa web pública com Gemini Google Search grounding e retorna fontes."""
+    if not str(api_key or "").strip():
+        raise ValueError("Configure GEMINI_API_KEY no .env.")
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+    payload = {
+        "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+        "tools": [{"google_search": {}}],
+        "generationConfig": {"temperature": 0.2, "responseMimeType": "application/json"},
+    }
+    try:
+        response = requests.post(url, params={"key": api_key.strip()}, json=payload, timeout=timeout)
+    except requests.RequestException as exc:
+        raise RuntimeError(f"Falha na pesquisa Gemini: {exc}") from exc
+    if response.status_code != 200:
+        try:
+            detail = response.json().get("error", {}).get("message") or response.text
+        except Exception:
+            detail = response.text
+        raise RuntimeError(f"Gemini Search HTTP {response.status_code}: {str(detail)[:1000]}")
+    data = response.json()
+    candidates = data.get("candidates") or []
+    if not candidates:
+        raise RuntimeError("Gemini não retornou resposta.")
+    candidate = candidates[0]
+    parts = (candidate.get("content") or {}).get("parts") or []
+    raw = "\n".join(str(p.get("text") or "") for p in parts if p.get("text")).strip()
+    raw = re.sub(r"^\x60{3}(?:json)?\s*|\s*\x60{3}$", "", raw, flags=re.I)
+    try:
+        result = json.loads(raw)
+    except (TypeError, ValueError) as exc:
+        raise RuntimeError(f"Gemini não retornou JSON válido: {raw[:600]}") from exc
+    meta = candidate.get("groundingMetadata") or {}
+    sources = []
+    for chunk in meta.get("groundingChunks") or []:
+        web = chunk.get("web") or {}
+        uri = web.get("uri")
+        if uri:
+            item = {"title": web.get("title") or uri, "url": uri}
+            if item not in sources:
+                sources.append(item)
+    result["_fontes"] = sources
+    result["_consultas_google"] = meta.get("webSearchQueries") or []
+    result["_sugestoes_google_html"] = (meta.get("searchEntryPoint") or {}).get("renderedContent") or ""
+    result["_grounded"] = bool(sources)
+    return result
