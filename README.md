@@ -292,4 +292,4 @@ No detalhe de cada lead, a ação **Pesquisar CNPJ e atualizar dados no Google**
 
 O telefone comercial confirmado no Google Maps é atualizado mesmo quando já existe um telefone no CRM, permitindo corrigir números antigos. Site, endereço e demais campos factuais só preenchem campos vazios; informações existentes não são substituídas automaticamente. Resultados não encontrados permanecem como pendências para pesquisa manual.
 
-A extração depende do conteúdo que o Google disponibiliza na página de resultados e pode não localizar CNPJ em todos os casos. A confirmação humana é obrigatória; o sistema não presume que um CNPJ encontrado pertence à empresa sem validação.
+A extração pesquisa com variações do nome e da cidade e também abre páginas encontradas pelo Google, pois muitos diretórios exibem o CNPJ apenas dentro da página, não no resumo da busca. Ainda pode haver sites que bloqueiem a leitura automatizada ou não publiquem o CNPJ. A confirmação humana é obrigatória; o sistema não presume que um CNPJ encontrado pertence à empresa sem validação.
