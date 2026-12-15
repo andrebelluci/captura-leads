@@ -1,3 +1,11 @@
+## [2.10.1] - 2026-12-15
+
+### Corrigido
+- Diferencia QSA com integrantes, Empresário Individual sem quadro societário e consulta em que a fonte não retornou QSA.
+- Para Empresário Individual, identifica a razão social como referência inicial do titular e habilita pesquisa Gemini de contatos profissionais públicos mesmo sem QSA.
+- Para outras naturezas sem QSA, deixa explícito que a fonte não retornou integrantes, sem concluir que não existam responsáveis.
+- Mantém a pesquisa de contatos de sócios para sociedades com QSA.
+
 ## [2.10.0] - 2026-12-15
 
 ### Adicionado
