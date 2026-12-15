@@ -1,5 +1,21 @@
 # Changelog — ABMSOL Captura de Leads
 
+## [2.5.0] — 2026-12-15
+
+### Adicionado
+- Botão único **Enriquecer cadastro completo** combina consulta BrasilAPI por CNPJ (incluindo QSA) e pesquisa do estabelecimento no Google Maps via Playwright.
+- Resultados das duas fontes são apresentados para conferência antes da confirmação; correspondência do Maps escolhida pelo usuário.
+- Dossiê complementar estruturado com porte, natureza jurídica, capital social, data de abertura, CNAEs secundários, detalhes cadastrais e endereço estruturado.
+- Dados complementares persistidos em coluna JSON aditiva no SQLite e exibidos na ficha do lead.
+- Campos ausentes ou fontes indisponíveis permanecem pendentes para pesquisa manual.
+
+### Operação e segurança
+- A consulta BrasilAPI requer CNPJ conhecido; sem CNPJ, essa parte fica pendente e a interface oferece pesquisa manual.
+- O QSA é obtido na mesma consulta cadastral; não há busca de telefone pessoal de sócios.
+- Migração aditiva: o banco SQLite existente não é recriado nem substituído.
+
+
+
 ## [2.4.1] — 2026-12-15
 
 ### Alterado
