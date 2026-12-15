@@ -1,3 +1,14 @@
+## [2.6.1] - 2026-12-15
+
+### Corrigido
+- Pesquisa de CNPJ no Google agora executa múltiplas variações de consulta e abre páginas dos resultados para localizar números que não aparecem nos snippets da busca.
+- Links de resultados do Google no formato de redirecionamento são tratados antes da leitura das páginas.
+- Falhas ou bloqueios de páginas individuais não interrompem a busca dos demais resultados nem a pesquisa independente no Google Maps.
+
+### Observações
+- A localização do CNPJ continua dependendo de o Google indexar páginas que publiquem o número e de essas páginas permitirem leitura automatizada.
+- O CNPJ encontrado continua exigindo confirmação antes da consulta à BrasilAPI.
+
 ## [2.6.0] - 2026-12-15
 
 ### Adicionado
