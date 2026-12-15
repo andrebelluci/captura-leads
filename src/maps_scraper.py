@@ -148,6 +148,54 @@ class MapsScraper:
             time.sleep(delay)
         return results
 
+    def search_cnpj_google(self, name: str, city: str, *, max_results: int = 8) -> list[dict[str, Any]]:
+        """Pesquisa CNPJs em resultados públicos do Google e retorna candidatos para confirmação."""
+        if self._page is None:
+            raise RuntimeError("Use MapsScraper como context manager.")
+        if not name.strip() or not city.strip():
+            raise ValueError("Nome da empresa e cidade são necessários.")
+        query = f'"{name.strip()}" "{city.strip()}" CNPJ'
+        url = "https://www.google.com/search?q=" + urllib.parse.quote_plus(query)
+        self._page.goto(url, wait_until="domcontentloaded", timeout=90_000)
+        self._dismiss_consent()
+        self._page.wait_for_timeout(1800)
+
+        body = self._page.locator("body").inner_text(timeout=10_000)
+        anchors = self._page.locator("a").all()
+        links = []
+        for anchor in anchors:
+            try:
+                href = anchor.get_attribute("href") or ""
+                title = (anchor.inner_text(timeout=500) or "").strip()
+                if href.startswith("http") and "google." not in href and title:
+                    links.append({"url": href, "title": title[:240]})
+            except Exception:
+                continue
+
+        # O CNPJ pode aparecer formatado ou apenas com 14 dígitos no snippet.
+        pattern = re.compile(r"(?<!\\d)(\\d{2}\\.?\\d{3}\\.?\\d{3}/?\\d{4}-?\\d{2})(?!\\d)")
+        candidates = []
+        seen = set()
+        for match in pattern.finditer(body):
+            digits = re.sub(r"\\D", "", match.group(1))
+            if len(digits) != 14 or digits in seen:
+                continue
+            seen.add(digits)
+            start, end = max(0, match.start() - 220), min(len(body), match.end() + 220)
+            snippet = re.sub(r"\\s+", " ", body[start:end]).strip()
+            related = next((item for item in links if any(token in item["title"].casefold() for token in name.casefold().split()[:2])), None)
+            candidates.append({
+                "cnpj": digits,
+                "cnpj_formatado": f"{digits[:2]}.{digits[2:5]}.{digits[5:8]}/{digits[8:12]}-{digits[12:]}",
+                "titulo": related["title"] if related else "Resultado público do Google",
+                "url": related["url"] if related else url,
+                "trecho": snippet,
+                "fonte": "Pesquisa Google",
+            })
+            if len(candidates) >= max_results:
+                break
+        return candidates
+
     def collect(self, config: SearchConfig) -> list[Lead]:
         if self._page is None:
             raise RuntimeError("Use MapsScraper como context manager.")
