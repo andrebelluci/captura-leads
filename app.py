@@ -644,23 +644,29 @@ with tabs[1]:
             if st.button("Pesquisar CNPJ e atualizar dados no Google", type="primary", key=f"full_enrichment_run_{selected_id}"):
                 for prefix in ("full_cnpj_candidates_", "full_maps_results_", "full_cnpj_error_", "full_maps_error_", "full_cnpj_match_", "full_maps_match_"):
                     st.session_state.pop(prefix + str(selected_id), None)
+                cnpj_candidates = []
+                maps_results = []
                 try:
-                    with st.spinner("Pesquisando CNPJ no Google e empresa no Maps..."):
+                    with st.spinner("Pesquisando CNPJ no Google..."):
                         with MapsScraper(headless=True) as scraper:
                             cnpj_candidates = scraper.search_cnpj_google(clean(selected["empresa"]), clean(selected["cidade"]), max_results=8)
-                            maps_results = scraper.search_business(clean(selected["empresa"]), clean(selected["cidade"]), max_results=5, delay=1.5)
-                    existing_cnpj = clean(selected.get("cnpj", ""))
-                    if existing_cnpj and not any(re.sub(r"\D", "", item.get("cnpj", "")) == re.sub(r"\D", "", existing_cnpj) for item in cnpj_candidates):
-                        cnpj_candidates.insert(0, {"cnpj": existing_cnpj, "cnpj_formatado": existing_cnpj, "titulo": "CNPJ já cadastrado no CRM", "url": "", "trecho": "Número já existente no cadastro; confirme se pertence a esta empresa.", "fonte": "CRM"})
-                    st.session_state[f"full_cnpj_candidates_{selected_id}"] = cnpj_candidates
-                    st.session_state[f"full_maps_results_{selected_id}"] = maps_results
-                    if not cnpj_candidates:
-                        st.session_state[f"full_cnpj_error_{selected_id}"] = "O Google não retornou CNPJ identificável nos resultados."
-                    if not maps_results:
-                        st.session_state[f"full_maps_error_{selected_id}"] = "Nenhum resultado de empresa foi identificado no Google Maps."
                 except Exception as exc:
                     st.session_state[f"full_cnpj_error_{selected_id}"] = str(exc)
+                try:
+                    with st.spinner("Pesquisando dados comerciais no Google Maps..."):
+                        with MapsScraper(headless=True) as scraper:
+                            maps_results = scraper.search_business(clean(selected["empresa"]), clean(selected["cidade"]), max_results=5, delay=1.5)
+                except Exception as exc:
                     st.session_state[f"full_maps_error_{selected_id}"] = str(exc)
+                existing_cnpj = clean(selected.get("cnpj", ""))
+                if existing_cnpj and not any(re.sub(r"\D", "", item.get("cnpj", "")) == re.sub(r"\D", "", existing_cnpj) for item in cnpj_candidates):
+                    cnpj_candidates.insert(0, {"cnpj": existing_cnpj, "cnpj_formatado": existing_cnpj, "titulo": "CNPJ já cadastrado no CRM", "url": "", "trecho": "Número já existente no cadastro; confirme se pertence a esta empresa.", "fonte": "CRM"})
+                st.session_state[f"full_cnpj_candidates_{selected_id}"] = cnpj_candidates
+                st.session_state[f"full_maps_results_{selected_id}"] = maps_results
+                if not cnpj_candidates and not st.session_state.get(f"full_cnpj_error_{selected_id}"):
+                    st.session_state[f"full_cnpj_error_{selected_id}"] = "O Google não retornou CNPJ identificável nos resultados."
+                if not maps_results and not st.session_state.get(f"full_maps_error_{selected_id}"):
+                    st.session_state[f"full_maps_error_{selected_id}"] = "Nenhum resultado de empresa foi identificado no Google Maps."
 
             cnpj_candidates = st.session_state.get(f"full_cnpj_candidates_{selected_id}", [])
             maps_results = st.session_state.get(f"full_maps_results_{selected_id}", [])
