@@ -1096,8 +1096,8 @@ with tabs[1]:
                 st.caption("Pesquisa apenas contatos profissionais publicados: telefone comercial, WhatsApp explicitamente divulgado, e-mail profissional e links públicos. Não tenta descobrir telefone pessoal privado.")
                 api_key = os.getenv("GEMINI_API_KEY", "").strip()
                 model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip()
-                if qsa_items and st.button("Encontrar contatos públicos dos sócios", key=f"gemini_partner_contacts_{selected_id}", disabled=not bool(api_key)):
-                    people = [{"nome": x.get("nome"), "qualificacao": x.get("qualificacao")} for x in qsa_items]
+                if contact_targets and st.button(f"Encontrar contatos públicos do {target_label}", key=f"gemini_partner_contacts_{selected_id}", disabled=not bool(api_key)):
+                    people = contact_targets
                     prompt = (
                         "Pesquise nas evidências públicas coletadas contatos profissionais publicamente divulgados para as pessoas responsáveis "
                         + json.dumps(people, ensure_ascii=False) + " da empresa " + clean(selected["empresa"])
