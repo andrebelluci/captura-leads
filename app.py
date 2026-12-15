@@ -19,7 +19,8 @@ from src.exporter import dedupe_leads, export_leads
 from src.models import SearchConfig
 from gemini_worker import build_queue, get_queue_status, start_worker, pause_worker, retry_failed, retry_one, retry_selected, get_recent_jobs, get_failed_jobs
 from site_audit import run_site_audit, run_presence_audit, get_site_audits
-from src.enrichment import lookup_cnpj, lookup_google_places
+from src.enrichment import lookup_cnpj
+from src.maps_scraper import MapsScraper
 from urllib.parse import quote_plus
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -102,7 +103,8 @@ def init_db() -> None:
             "owner_professional_phone": "TEXT DEFAULT ''",
             "owner_professional_email": "TEXT DEFAULT ''",
             "owner_contact_source": "TEXT DEFAULT ''",
-            "owner_contact_verified_at": "TEXT DEFAULT ''"
+            "owner_contact_verified_at": "TEXT DEFAULT ''",
+            "enrichment_pending_json": "TEXT DEFAULT '[]'"
         }
         existing_columns = {row["name"] for row in con.execute("PRAGMA table_info(leads)")}
         for column, declaration in enrichment_columns.items():
@@ -390,7 +392,7 @@ def apply_cnpj_enrichment(lead_id: int, result: dict) -> list[str]:
     return applied
 
 
-def apply_google_place(lead_id: int, result: dict) -> list[str]:
+def apply_google_place(lead_id: int, result: dict, provider: str = "Google Maps (Playwright)") -> list[str]:
     mapping = {
         "telefone": "telefone", "site": "site", "perfil_google": "perfil_google",
         "endereco": "endereco", "place_id": "place_id",
@@ -420,7 +422,7 @@ def apply_google_place(lead_id: int, result: dict) -> list[str]:
             (lead_id,checked_at,provider,cnpj,result_json,applied_fields_json)
             VALUES(?,?,?,?,?,?)""", (
                 int(lead_id), clean(result.get("consultado_em")),
-                "Google Places API (New)", clean(row["cnpj"]),
+                provider, clean(row["cnpj"]),
                 json.dumps(result, ensure_ascii=False),
                 json.dumps(applied, ensure_ascii=False)
             ))
@@ -684,49 +686,46 @@ with tabs[1]:
                     st.rerun()
                 except Exception as exc:
                     st.error(f"Não foi possível salvar os dados: {exc}")
-        with st.expander("Pesquisar empresa e contato comercial no Google Maps"):
-            places_key = os.getenv("GOOGLE_PLACES_API_KEY", "").strip()
-            st.caption("Busca por nome e cidade na Places API (New). Pode gerar cobrança no Google Cloud conforme os campos solicitados e a tabela de preços da sua conta. A busca retorna telefone comercial público, site e perfil do Maps — não telefone particular de sócios.")
-            if places_key:
-                if st.button("Pesquisar no Google Maps", key=f"lookup_places_{selected_id}"):
+        with st.expander("Enriquecer empresa pelo Google Maps (sem API paga)", expanded=True):
+            st.caption("Pesquisa pelo mesmo navegador automatizado usado na captura de leads. Confira a empresa antes de aplicar os dados. Se não houver correspondência ou algum campo não aparecer, ele ficará pendente para pesquisa manual.")
+            if st.button("Pesquisar empresa no Google Maps", type="primary", key=f"lookup_maps_scraper_{selected_id}"):
+                try:
+                    with st.spinner("Pesquisando no Google Maps pelo navegador..."):
+                        with MapsScraper(headless=True) as scraper:
+                            maps_results = scraper.search_business(clean(selected["empresa"]), clean(selected["cidade"]), max_results=5, delay=1.5)
+                    st.session_state[f"maps_scraper_results_{selected_id}"] = maps_results
+                    if not maps_results:
+                        st.session_state[f"maps_scraper_pending_{selected_id}"] = ["telefone", "site", "perfil_google", "endereco", "avaliacao_google", "numero_avaliacoes"]
+                        st.warning("Nenhuma correspondência encontrada. Os dados permanecem pendentes para pesquisa manual.")
+                except Exception as exc:
+                    st.session_state[f"maps_scraper_pending_{selected_id}"] = ["telefone", "site", "perfil_google", "endereco", "avaliacao_google", "numero_avaliacoes"]
+                    st.error(f"A pesquisa automática não foi concluída. Os dados permanecem pendentes. Motivo: {exc}")
+            maps_results = st.session_state.get(f"maps_scraper_results_{selected_id}", [])
+            if maps_results:
+                labels = [f"{item.get('nome') or 'Nome não informado'} — {item.get('endereco') or 'Endereço não informado'}" for item in maps_results]
+                match_idx = st.selectbox("Selecione a empresa correta (não aplicaremos dados sem sua confirmação)", range(len(labels)), format_func=lambda idx: labels[idx], key=f"maps_scraper_match_{selected_id}")
+                chosen = maps_results[match_idx]
+                st.write(f"**Telefone comercial:** {chosen.get('telefone') or 'Pendente'}")
+                st.write(f"**Site:** {chosen.get('website') or 'Pendente'}")
+                st.write(f"**Endereço:** {chosen.get('endereco') or 'Pendente'}")
+                st.write(f"**Perfil Google:** {chosen.get('maps_url') or 'Pendente'}")
+                if chosen.get("avaliacao") is not None: st.write(f"**Avaliação:** {chosen.get('avaliacao')} · {chosen.get('total_avaliacoes') or 0} avaliações")
+                chosen_place = {"nome": chosen.get("nome"), "telefone": chosen.get("telefone"), "site": chosen.get("website"), "perfil_google": chosen.get("maps_url"), "endereco": chosen.get("endereco"), "place_id": chosen.get("place_id"), "avaliacao_google": chosen.get("avaliacao"), "numero_avaliacoes": chosen.get("total_avaliacoes"), "consultado_em": now_text()}
+                if st.button("Confirmar empresa e preencher somente campos vazios", key=f"apply_maps_scraper_{selected_id}"):
                     try:
-                        with st.spinner("Pesquisando correspondências no Google Maps..."):
-                            places_results = lookup_google_places(
-                                clean(selected["empresa"]), clean(selected["cidade"]), places_key
-                            )
-                        st.session_state[f"places_results_{selected_id}"] = places_results
-                        if not places_results:
-                            st.warning("Nenhuma correspondência retornada.")
-                    except Exception as exc:
-                        st.error(f"Não foi possível pesquisar no Google Maps: {exc}")
-            else:
-                st.warning("GOOGLE_PLACES_API_KEY não está configurada. A pesquisa automática exige Places API (New) habilitada e faturamento configurado.")
-            places_results = st.session_state.get(f"places_results_{selected_id}", [])
-            if places_results:
-                place_labels = [
-                    f"{item.get('nome') or 'Nome não informado'} — {item.get('endereco') or 'Endereço não informado'}"
-                    for item in places_results
-                ]
-                selected_place_index = st.selectbox(
-                    "Escolha a correspondência correta",
-                    range(len(place_labels)),
-                    format_func=lambda idx: place_labels[idx],
-                    key=f"places_match_{selected_id}"
-                )
-                chosen_place = places_results[selected_place_index]
-                st.write(f"**Telefone comercial:** {chosen_place.get('telefone') or 'Não encontrado'}")
-                st.write(f"**Site:** {chosen_place.get('site') or 'Não encontrado'}")
-                st.write(f"**Perfil Google:** {chosen_place.get('perfil_google') or 'Não encontrado'}")
-                if chosen_place.get("avaliacao_google") is not None:
-                    st.write(f"**Avaliação:** {chosen_place.get('avaliacao_google')} · {chosen_place.get('numero_avaliacoes') or 0} avaliações")
-                if st.button("Aplicar dados públicos ao CRM", type="primary", key=f"apply_places_{selected_id}"):
-                    try:
-                        applied = apply_google_place(selected_id, chosen_place)
-                        st.session_state.pop(f"places_results_{selected_id}", None)
-                        st.success("Campos preenchidos: " + (", ".join(applied) if applied else "os campos já tinham valores; nenhum dado foi sobrescrito."))
+                        applied = apply_google_place(selected_id, chosen_place, provider="Google Maps via Playwright (captura pública)")
+                        missing = [label for label, key in (("telefone","telefone"),("site","site"),("perfil_google","perfil_google"),("endereco","endereco"),("avaliacao_google","avaliacao_google"),("numero_avaliacoes","numero_avaliacoes")) if chosen_place.get(key) in (None, "")]
+                        st.session_state[f"maps_scraper_pending_{selected_id}"] = missing
+                        st.session_state.pop(f"maps_scraper_results_{selected_id}", None)
+                        st.success("Dados aplicados: " + (", ".join(applied) if applied else "nenhum campo vazio foi alterado."))
+                        if missing: st.warning("Ainda pendente: " + ", ".join(missing))
                         st.rerun()
-                    except Exception as exc:
-                        st.error(f"Não foi possível aplicar os dados: {exc}")
+                    except Exception as exc: st.error(f"Não foi possível aplicar os dados: {exc}")
+            pending = st.session_state.get(f"maps_scraper_pending_{selected_id}", [])
+            if pending: st.warning("Pesquisa manual pendente para: " + ", ".join(pending))
+            manual_q = quote_plus(f"{clean(selected['empresa'])} {clean(selected['cidade'])}")
+            google_q = quote_plus(f"{clean(selected['empresa'])} {clean(selected['cidade'])} telefone site endereço")
+            st.markdown(f"[Pesquisar no Google](https://www.google.com/search?q={google_q}) · [Pesquisar no Google Maps](https://www.google.com/maps/search/{manual_q}) · [Pesquisar com IA](https://www.google.com/search?udm=50&q={google_q})")
 
         with st.expander("Quadro societário e histórico de consultas"):
             stored_qsa = selected.get("qsa_json", "[]")
