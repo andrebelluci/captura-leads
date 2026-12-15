@@ -105,7 +105,8 @@ def init_db() -> None:
             "owner_contact_source": "TEXT DEFAULT ''",
             "owner_contact_verified_at": "TEXT DEFAULT ''",
             "enrichment_pending_json": "TEXT DEFAULT '[]'",
-            "dados_complementares_json": "TEXT DEFAULT '{}'"
+            "dados_complementares_json": "TEXT DEFAULT '{}'",
+            "gemini_research_json": "TEXT DEFAULT '{}'"
         }
         existing_columns = {row["name"] for row in con.execute("PRAGMA table_info(leads)")}
         for column, declaration in enrichment_columns.items():
@@ -792,6 +793,54 @@ with tabs[1]:
                     st.write(f"**{partner.get('nome','Nome não informado')}** — {partner.get('qualificacao','Qualificação não informada')}")
             else:
                 st.info("Nenhum quadro societário consultado ainda.")
+            st.divider()
+            st.markdown("**Pesquisa de contatos profissionais dos sócios com Gemini**")
+            st.caption("Pesquisa apenas contatos profissionais publicados: telefone comercial, WhatsApp explicitamente divulgado, e-mail profissional e links públicos. Não tenta descobrir telefone pessoal privado.")
+            api_key = os.getenv("GEMINI_API_KEY", "").strip()
+            model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip()
+            if qsa_items and st.button("Encontrar contatos públicos dos sócios", key=f"gemini_partner_contacts_{selected_id}", disabled=not bool(api_key)):
+                people = [{"nome": x.get("nome"), "qualificacao": x.get("qualificacao")} for x in qsa_items]
+                prompt = (
+                    "Pesquise na web com Google Search contatos profissionais publicamente divulgados para os sócios "
+                    + json.dumps(people, ensure_ascii=False) + " da empresa " + clean(selected["empresa"])
+                    + ", CNPJ " + clean(selected.get("cnpj", "")) + ", cidade " + clean(selected["cidade"]) + ". "
+                    + "Procure telefone de trabalho, WhatsApp somente se a fonte publicar link wa.me/api.whatsapp.com "
+                    + "ou declarar explicitamente que atende por WhatsApp, e-mail profissional, site, LinkedIn, "
+                    + "Doctoralia, Instagram profissional, Linktree, Beacons e páginas de agendamento. "
+                    + "Não procure CPF, endereço residencial ou telefone pessoal privado. Não infira WhatsApp pelo número. "
+                    + "Retorne JSON válido: {\"contatos\":[{\"nome_socio\":\"\",\"qualificacao\":\"\",\"telefone_profissional\":\"\","
+                    + "\"whatsapp_status\":\"confirmado|não confirmado|não encontrado\",\"whatsapp_url\":\"\","
+                    + "\"email_profissional\":\"\",\"url_profissional\":\"\",\"tipo_url\":\"\",\"evidencia\":\"\","
+                    + "\"fonte_url\":\"\",\"confianca\":\"alta|media|baixa\"}],\"presenca_digital\":[{\"tipo\":\"\","
+                    + "\"url\":\"\",\"descricao\":\"\",\"fonte_url\":\"\"}],\"observacoes\":\"\"}. "
+                    + "Não invente dados; inclua fonte_url para cada contato."
+                )
+                try:
+                    with st.spinner("Gemini pesquisando contatos profissionais e canais digitais..."):
+                        contact_result = gemini_grounded_research(prompt, api_key, model)
+                    with db() as con:
+                        row = con.execute("SELECT gemini_research_json FROM leads WHERE id=?", (int(selected_id),)).fetchone()
+                        try:
+                            saved = json.loads(row["gemini_research_json"] or "{}")
+                        except (TypeError, ValueError):
+                            saved = {}
+                        saved["contatos_socios"] = contact_result
+                        con.execute("UPDATE leads SET gemini_research_json=?, atualizado_em=? WHERE id=?",
+                                    (json.dumps(saved, ensure_ascii=False), now_text(), int(selected_id)))
+                    st.session_state[f"gemini_partner_result_{selected_id}"] = contact_result
+                except Exception as exc:
+                    st.error(f"Pesquisa de contatos não concluída: {exc}")
+            contact_result = st.session_state.get(f"gemini_partner_result_{selected_id}", {})
+            if contact_result:
+                for contact in contact_result.get("contatos", []):
+                    st.markdown(f"**{contact.get('nome_socio') or 'Sócio'}** — {contact.get('qualificacao') or 'Qualificação não informada'}")
+                    st.write(f"Telefone profissional: {contact.get('telefone_profissional') or 'Não encontrado'} · WhatsApp: {contact.get('whatsapp_status') or 'não confirmado'}")
+                    st.write(f"E-mail: {contact.get('email_profissional') or 'Não encontrado'} · Link: {contact.get('url_profissional') or 'Não encontrado'}")
+                    if contact.get("fonte_url"):
+                        st.markdown(f"[Fonte do contato]({contact['fonte_url']})")
+                for source in contact_result.get("_fontes", [])[:10]:
+                    st.markdown(f"- [{source.get('title')}]({source.get('url')})")
+
             st.caption(
                 f"Fonte CNPJ: {clean(selected.get('cnpj_source','')) or 'Não consultada'} · "
                 f"Última consulta: {clean(selected.get('cnpj_checked_at','')) or '—'}"
