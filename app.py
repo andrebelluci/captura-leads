@@ -708,6 +708,7 @@ with tabs[1]:
                         st.warning("Nenhuma correspondência encontrada. Os dados permanecem pendentes para pesquisa manual.")
                 except Exception as exc:
                     st.session_state[f"maps_scraper_pending_{selected_id}"] = ["telefone", "site", "perfil_google", "endereco", "avaliacao_google", "numero_avaliacoes"]
+                    set_enrichment_pending(selected_id, st.session_state[f"maps_scraper_pending_{selected_id}"])
                     st.error(f"A pesquisa automática não foi concluída. Os dados permanecem pendentes. Motivo: {exc}")
             maps_results = st.session_state.get(f"maps_scraper_results_{selected_id}", [])
             if maps_results:
