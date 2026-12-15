@@ -1,5 +1,18 @@
 # Changelog — ABMSOL Captura de Leads
 
+## [2.4.1] — 2026-12-15
+
+### Alterado
+- Enriquecimento no CRM reutiliza Google Maps via Playwright, sem exigir Places API ou faturamento do Google Cloud.
+- Candidatos são apresentados para seleção e confirmação explícita; dados existentes não são sobrescritos.
+- Campos não encontrados e falhas ficam pendentes, com atalhos para pesquisa manual no Google, Maps e busca com IA.
+
+### Operação
+- A interface do Maps pode mudar ou limitar automações; nesses casos, a pesquisa fica pendente para conferência manual.
+- A opção Places API da captura geral de leads permanece independente.
+
+
+
 ## [2.4.0] — 2026-12-14
 
 ### Adicionado
