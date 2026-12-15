@@ -429,6 +429,14 @@ def apply_google_place(lead_id: int, result: dict, provider: str = "Google Maps 
     return applied
 
 
+def set_enrichment_pending(lead_id: int, fields: list[str]) -> None:
+    with db() as con:
+        con.execute(
+            "UPDATE leads SET enrichment_pending_json=?, atualizado_em=? WHERE id=?",
+            (json.dumps(fields, ensure_ascii=False), now_text(), int(lead_id))
+        )
+
+
 def get_enrichment_history(lead_id: int) -> list[dict]:
     with db() as con:
         rows = con.execute(
@@ -696,6 +704,7 @@ with tabs[1]:
                     st.session_state[f"maps_scraper_results_{selected_id}"] = maps_results
                     if not maps_results:
                         st.session_state[f"maps_scraper_pending_{selected_id}"] = ["telefone", "site", "perfil_google", "endereco", "avaliacao_google", "numero_avaliacoes"]
+                        set_enrichment_pending(selected_id, st.session_state[f"maps_scraper_pending_{selected_id}"])
                         st.warning("Nenhuma correspondência encontrada. Os dados permanecem pendentes para pesquisa manual.")
                 except Exception as exc:
                     st.session_state[f"maps_scraper_pending_{selected_id}"] = ["telefone", "site", "perfil_google", "endereco", "avaliacao_google", "numero_avaliacoes"]
@@ -716,12 +725,16 @@ with tabs[1]:
                         applied = apply_google_place(selected_id, chosen_place, provider="Google Maps via Playwright (captura pública)")
                         missing = [label for label, key in (("telefone","telefone"),("site","site"),("perfil_google","perfil_google"),("endereco","endereco"),("avaliacao_google","avaliacao_google"),("numero_avaliacoes","numero_avaliacoes")) if chosen_place.get(key) in (None, "")]
                         st.session_state[f"maps_scraper_pending_{selected_id}"] = missing
+                        set_enrichment_pending(selected_id, missing)
                         st.session_state.pop(f"maps_scraper_results_{selected_id}", None)
                         st.success("Dados aplicados: " + (", ".join(applied) if applied else "nenhum campo vazio foi alterado."))
                         if missing: st.warning("Ainda pendente: " + ", ".join(missing))
                         st.rerun()
                     except Exception as exc: st.error(f"Não foi possível aplicar os dados: {exc}")
-            pending = st.session_state.get(f"maps_scraper_pending_{selected_id}", [])
+            pending = st.session_state.get(f"maps_scraper_pending_{selected_id}")
+            if pending is None:
+                try: pending = json.loads(clean(selected.get("enrichment_pending_json", "[]")) or "[]")
+                except (TypeError, ValueError): pending = []
             if pending: st.warning("Pesquisa manual pendente para: " + ", ".join(pending))
             manual_q = quote_plus(f"{clean(selected['empresa'])} {clean(selected['cidade'])}")
             google_q = quote_plus(f"{clean(selected['empresa'])} {clean(selected['cidade'])} telefone site endereço")
