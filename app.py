@@ -395,8 +395,19 @@ def apply_cnpj_enrichment(lead_id: int, result: dict) -> list[str]:
             if new_value and not clean(row[target_key]):
                 updates[target_key] = new_value
                 applied.append(target_key)
-        updates["qsa_json"] = json.dumps(result.get("qsa", []), ensure_ascii=False)
-        updates["dados_complementares_json"] = json.dumps(result.get("dados_complementares", {}), ensure_ascii=False)
+        qsa_items = result.get("qsa", []) or []
+        complementary = result.get("dados_complementares", {}) or {}
+        legal_nature = clean(result.get("natureza_juridica") or complementary.get("natureza_juridica"))
+        updates["qsa_json"] = json.dumps(qsa_items, ensure_ascii=False)
+        updates["dados_complementares_json"] = json.dumps(complementary, ensure_ascii=False)
+        # Empresário Individual não possui QSA societário; a própria pessoa titular é o contato-alvo.
+        individual_nature = "empresario individual" in legal_nature.casefold() or "213-5" in legal_nature
+        if individual_nature and not qsa_items:
+            legal_name = clean(result.get("razao_social"))
+            if legal_name and not clean(row["owner_name"]):
+                updates["owner_name"] = legal_name
+            if not clean(row["owner_role"]):
+                updates["owner_role"] = "Titular — Empresário Individual"
         updates["cnpj_source"] = clean(result.get("fonte"))
         updates["cnpj_checked_at"] = clean(result.get("consultado_em"))
         updates["atualizado_em"] = now_text()
@@ -1059,20 +1070,36 @@ with tabs[1]:
                     qsa_items = json.loads(stored_qsa or "[]")
                 except (TypeError, ValueError):
                     qsa_items = []
+                try:
+                    legal_dossier = json.loads(clean(selected.get("dados_complementares_json", "{}")) or "{}")
+                except (TypeError, ValueError):
+                    legal_dossier = {}
+                legal_nature = clean(legal_dossier.get("natureza_juridica"))
+                is_individual = "empresario individual" in legal_nature.casefold() or "213-5" in legal_nature
+                owner_name = clean(selected.get("owner_name"))
                 if qsa_items:
                     for partner in qsa_items:
                         st.write(f"**{partner.get('nome','Nome não informado')}** — {partner.get('qualificacao','Qualificação não informada')}")
+                    contact_targets = [{"nome": x.get("nome"), "qualificacao": x.get("qualificacao")} for x in qsa_items]
+                    target_label = "sócios"
+                elif is_individual:
+                    titular = owner_name or clean(selected.get("razao_social")) or clean(selected.get("empresa"))
+                    st.info(f"Esta empresa é Empresário Individual. Não há QSA de sócios; o titular é **{titular}**.")
+                    contact_targets = [{"nome": titular, "qualificacao": "Titular — Empresário Individual"}] if titular else []
+                    target_label = "titular"
                 else:
-                    st.info("Nenhum quadro societário consultado ainda.")
+                    st.warning("A BrasilAPI não retornou integrantes do QSA nesta consulta. Isso não confirma que a empresa não tenha sócios. Confira a natureza jurídica ou tente consultar novamente.")
+                    contact_targets = []
+                    target_label = "responsável"
                 st.divider()
-                st.markdown("**Pesquisa de contatos profissionais dos sócios com Gemini**")
+                st.markdown(f"**Pesquisa de contatos profissionais de {target_label} com Gemini**")
                 st.caption("Pesquisa apenas contatos profissionais publicados: telefone comercial, WhatsApp explicitamente divulgado, e-mail profissional e links públicos. Não tenta descobrir telefone pessoal privado.")
                 api_key = os.getenv("GEMINI_API_KEY", "").strip()
                 model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip()
                 if qsa_items and st.button("Encontrar contatos públicos dos sócios", key=f"gemini_partner_contacts_{selected_id}", disabled=not bool(api_key)):
                     people = [{"nome": x.get("nome"), "qualificacao": x.get("qualificacao")} for x in qsa_items]
                     prompt = (
-                        "Pesquise na web com Google Search contatos profissionais publicamente divulgados para os sócios "
+                        "Pesquise nas evidências públicas coletadas contatos profissionais publicamente divulgados para as pessoas responsáveis "
                         + json.dumps(people, ensure_ascii=False) + " da empresa " + clean(selected["empresa"])
                         + ", CNPJ " + clean(selected.get("cnpj", "")) + ", cidade " + clean(selected["cidade"]) + ". "
                         + "Procure telefone de trabalho, WhatsApp somente se a fonte publicar link wa.me/api.whatsapp.com "
