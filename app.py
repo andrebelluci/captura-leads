@@ -710,7 +710,7 @@ with tabs[1]:
                     f"{item.get('cnpj_formatado') or item.get('cnpj')} — {item.get('titulo') or 'Resultado Google'}"
                     for item in cnpj_candidates
                 ]
-                cnpj_idx = st.selectbox("Confirme o CNPJ encontrado no Google", range(len(cnpj_labels)), format_func=lambda x: cnpj_labels[x], key=f"full_cnpj_match_{selected_id}")
+                cnpj_idx = st.selectbox("Confirme o CNPJ identificado pelo Gemini", range(len(cnpj_labels)), format_func=lambda x: cnpj_labels[x], key=f"full_cnpj_match_{selected_id}")
                 selected_cnpj_candidate = cnpj_candidates[cnpj_idx]
                 st.caption(selected_cnpj_candidate.get("trecho") or "Evidência não disponível.")
                 st.caption("Confiança indicada pelo Gemini: " + str(selected_cnpj_candidate.get("confianca", "não informada")))
