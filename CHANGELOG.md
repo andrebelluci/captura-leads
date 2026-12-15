@@ -1,3 +1,9 @@
+## [2.10.2] - 2026-12-15
+
+### Corrigido
+- Reconhece a natureza jurídica `Empresário (Individual)` mesmo com parênteses e variações de acentuação.
+- Usa também o código oficial `213-5` (`2135`) salvo nos dados complementares para identificar o titular e habilitar a pesquisa de contatos profissionais.
+
 ## [2.10.1] - 2026-12-15
 
 ### Corrigido
