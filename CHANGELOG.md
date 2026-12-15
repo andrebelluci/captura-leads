@@ -1,3 +1,17 @@
+## [2.6.0] - 2026-12-15
+
+### Adicionado
+- Pesquisa automática de CNPJs no Google a partir do nome da empresa e da cidade, com seleção e confirmação do resultado antes da consulta à BrasilAPI.
+- Fluxo integrado de confirmação cadastral/QSA e enriquecimento do Google Maps no cadastro do lead.
+
+### Alterado
+- Telefone comercial confirmado no Google Maps passa a atualizar o telefone existente no CRM, corrigindo números desatualizados.
+- Site, endereço, perfil e demais dados do Maps continuam preservando valores já cadastrados quando não há confirmação explícita de atualização.
+
+### Observações
+- A extração do CNPJ depende dos trechos públicos retornados pelo Google e pode não encontrar resultados em todos os casos.
+- A confirmação do usuário é necessária para evitar associar CNPJ de outra empresa.
+
 # Changelog — ABMSOL Captura de Leads
 
 ## [2.5.0] — 2026-12-15
