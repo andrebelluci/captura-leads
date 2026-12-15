@@ -139,6 +139,25 @@ def init_db() -> None:
             mobile_screenshot TEXT DEFAULT ''
         )
         """)
+        con.execute("""
+        CREATE TABLE IF NOT EXISTS sales_interactions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            lead_id INTEGER NOT NULL,
+            created_at TEXT NOT NULL,
+            stage TEXT DEFAULT '',
+            channel TEXT DEFAULT '',
+            direction TEXT DEFAULT 'outbound',
+            message_sent TEXT DEFAULT '',
+            reply_received TEXT DEFAULT '',
+            outcome TEXT DEFAULT '',
+            objection_reason TEXT DEFAULT '',
+            learning TEXT DEFAULT '',
+            next_action TEXT DEFAULT '',
+            followup_date TEXT DEFAULT '',
+            ai_guidance_json TEXT DEFAULT '{}'
+        )
+        """)
+        con.execute("CREATE INDEX IF NOT EXISTS idx_sales_interactions_lead ON sales_interactions(lead_id,id)")
         con.execute("CREATE INDEX IF NOT EXISTS idx_site_audit_lead ON site_audit_history(lead_id,id)")
 
         con.execute("""
@@ -581,7 +600,7 @@ with tabs[1]:
         selected_label = st.selectbox("Abrir cadastro para atualizar", list(options))
         selected_id = options[selected_label]
         selected = leads_df[leads_df["id"] == selected_id].iloc[0]
-        crm_tabs = st.tabs(["Prospecção", "Cadastro", "Enriquecimento", "Auditoria"])
+        crm_tabs = st.tabs(["Prospecção", "Cadastro", "Enriquecimento", "Auditoria", "Academia comercial"])
         with crm_tabs[0]:
             st.caption("Visão rápida para decidir quem abordar, por qual canal e com qual oportunidade.")
             try:
@@ -643,6 +662,136 @@ with tabs[1]:
                 with st.expander("Último diagnóstico Gemini"):
                     st.write(selected.get("diagnostico_ia"))
                     st.write("Mensagem sugerida:", selected.get("mensagem_ia"))
+
+            st.divider()
+            st.markdown("### Assistente de conversa")
+            st.caption("Roteiro guiado + copiloto Gemini. Use a sugestão como apoio; personalize e envie você mesmo.")
+            sales_stage_options = [
+                "Primeiro contato", "Aceitou conversar", "Explorar objetivo", "Explorar preocupação",
+                "Pedir permissão para diagnóstico", "Enviar diagnóstico autorizado", "Depois do diagnóstico",
+                "Descobrir interesse", "Apresentar proposta", "Cliente precisa pensar",
+                "Cliente sem interesse", "Não é o momento", "Já tem site ou fornecedor",
+                "Não quer mais contato", "Sem resposta", "Aceitou acompanhar conteúdo",
+            ]
+            sales_templates = {
+                "Primeiro contato": "Olá, tudo bem? Meu nome é [nome], falo pela ABMSOL. Conheci a [empresa] enquanto pesquisava negócios de [segmento] em [cidade]. Gostaria de entender um pouco melhor o trabalho de vocês e como a empresa vem se desenvolvendo. Posso te fazer uma pergunta rápida?",
+                "Aceitou conversar": "Obrigado! Para eu não partir de suposições: hoje, como a maioria dos clientes novos conhece a [empresa]?",
+                "Explorar objetivo": "Entendi. E se pudesse melhorar uma coisa na divulgação ou na presença digital da empresa nos próximos meses, o que seria mais importante para vocês?",
+                "Explorar preocupação": "Faz sentido. O que vocês já tentaram fazer para resolver isso? O que funcionou e o que acabou não trazendo o resultado esperado?",
+                "Pedir permissão para diagnóstico": "Enquanto conhecia a presença digital da [empresa], observei um ponto que talvez mereça atenção: [descrever evidência objetiva]. Posso te mostrar uma comparação rápida e explicar por que isso pode ser uma oportunidade?",
+                "Enviar diagnóstico autorizado": "Obrigado pela abertura! Preparei uma análise breve com [ponto observado] e [oportunidade]. A ideia não é criticar o que vocês já construíram, mas mostrar caminhos que talvez ajudem a empresa a apresentar melhor seu trabalho. Aqui está: [link].",
+                "Depois do diagnóstico": "Oi, [nome]! Conseguiu olhar a análise que te enviei? Fiquei curioso para saber se o ponto que destaquei conversa com o momento e os objetivos da [empresa].",
+                "Descobrir interesse": "Pelo que você comentou, parece que [objetivo/dificuldade] é o ponto mais importante agora. Posso te explicar algumas possibilidades e, se fizer sentido, preparar uma proposta adequada à realidade de vocês?",
+                "Apresentar proposta": "Com base no que conversamos, minha sugestão é [solução], porque ela pode ajudar em [objetivo acordado]. A proposta contempla [escopo], [etapas] e investimento de [valor]. Posso explicar cada parte para você avaliar com tranquilidade?",
+                "Cliente precisa pensar": "Claro, é importante avaliar com calma. Existe alguma dúvida sobre a solução, o investimento ou o momento de começar que eu possa esclarecer?",
+                "Cliente sem interesse": "Sem problema, obrigado por me responder. Só para eu entender e melhorar minhas abordagens: hoje vocês já estão bem atendidos nessa parte ou esse tipo de investimento simplesmente não está entre as prioridades da empresa?",
+                "Não é o momento": "Entendo perfeitamente. É uma questão de momento. Você gostaria que eu retomasse esse assunto em algum período específico ou prefere nos procurar quando fizer sentido?",
+                "Já tem site ou fornecedor": "Que bom que vocês já cuidam dessa parte! Não quero sugerir uma mudança sem necessidade. Se algum dia quiserem uma segunda opinião sobre um ponto específico, ficamos à disposição.",
+                "Não quer mais contato": "Compreendido. Obrigado por avisar. Não faremos novos contatos comerciais. Desejo sucesso à empresa.",
+                "Sem resposta": "Olá, [nome]. Só retomando minha mensagem anterior para saber se faz sentido conversar sobre a presença digital da [empresa]. Se não for uma prioridade agora, tudo bem — agradeço pela atenção e não vou insistir.",
+                "Aceitou acompanhar conteúdo": "Fico feliz! Aqui está nosso canal: [link]. Compartilhamos ideias sobre presença digital e oportunidades para negócios.",
+            }
+            stage = st.selectbox("Etapa da conversa", sales_stage_options, key=f"sales_stage_{selected_id}")
+            base_message = sales_templates[stage].replace("[empresa]", clean(selected["empresa"])).replace("[segmento]", clean(selected["segmento"]) or "seu segmento").replace("[cidade]", clean(selected["cidade"]))
+            st.text_area("Mensagem sugerida (edite antes de enviar)", value=base_message, height=135, key=f"sales_message_{selected_id}")
+            st.caption("A mensagem é um ponto de partida. Use apenas fatos confirmados, faça uma pergunta por vez e não envie diagnóstico sem autorização.")
+            with st.expander("Copiloto Gemini: recebi uma resposta do lead"):
+                st.write("Cole a resposta recebida. O Gemini vai interpretar o contexto, sugerir uma resposta e indicar o que registrar.")
+                received_reply = st.text_area("Resposta recebida", key=f"sales_reply_{selected_id}", height=100)
+                sales_api_key = os.getenv("GEMINI_API_KEY", "").strip()
+                sales_model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip()
+                if st.button("Analisar resposta e sugerir próximo passo", key=f"sales_copilot_{selected_id}", disabled=not bool(sales_api_key and received_reply.strip())):
+                    try:
+                        current_audit = get_site_audits(DB_PATH, selected_id)
+                        audit_summary = current_audit[0]["result"] if current_audit else {}
+                        prompt = (
+                            "Você é um treinador comercial consultivo da ABMSOL. Ajude uma pessoa iniciante em vendas a responder com naturalidade, "
+                            "sem pressão, sem manipulação e sem inventar fatos. A ABMSOL prospecta principalmente empresas sem site identificado "
+                            "ou com site ruim comprovado. Oferta prioritária: criação ou melhoria de sites; presença no Google/IA somente com evidência. "
+                            "Use o método: conhecer, compreender, diagnosticar, contribuir, construir valor, decidir sem pressão, acompanhar. "
+                            "Uma objeção é aprendizado, não algo a vencer. Respeite pedido de não contato. Faça no máximo uma pergunta por mensagem. "
+                            "Não assuma que telefone comercial é contato direto ou WhatsApp. "
+                            "Retorne JSON: {\"interpretacao\":\"\",\"tipo_resposta\":\"positiva|objeção|negativa|neutra|pedido_nao_contatar|sem_contexto\","
+                            "\"possivel_motivo\":\"\",\"resposta_sugerida\":\"\",\"pergunta_de_aprendizado\":\"\","
+                            "\"proximo_passo\":\"\",\"registro_recomendado\":\"\",\"followup_sugerido\":\"nenhum ou data/período\","
+                            "\"nao_contatar\":false,\"aprendizado\":\"\"}. "
+                            "Empresa: " + clean(selected["empresa"]) + "; cidade: " + clean(selected["cidade"])
+                            + "; segmento: " + clean(selected["segmento"]) + "; site: " + clean(selected.get("site"))
+                            + "; diagnóstico disponível: " + json.dumps(audit_summary, ensure_ascii=False)[:7000]
+                            + "; etapa atual: " + stage + "; mensagem enviada: " + st.session_state.get(f"sales_message_{selected_id}", "")
+                            + "; resposta recebida: " + received_reply
+                        )
+                        with st.spinner("Gemini analisando a conversa..."):
+                            guidance = gemini_grounded_research(prompt, sales_api_key, sales_model)
+                        st.session_state[f"sales_guidance_{selected_id}"] = guidance
+                    except Exception as exc:
+                        st.error(f"Não foi possível analisar a resposta: {exc}")
+                guidance = st.session_state.get(f"sales_guidance_{selected_id}", {})
+                if guidance:
+                    st.markdown("**O que pode estar acontecendo**")
+                    st.write(guidance.get("interpretacao", ""))
+                    if guidance.get("possivel_motivo"):
+                        st.caption("Possível motivo: " + guidance["possivel_motivo"])
+                    if guidance.get("resposta_sugerida"):
+                        st.markdown("**Resposta sugerida**")
+                        st.code(guidance["resposta_sugerida"], language=None)
+                    if guidance.get("pergunta_de_aprendizado"):
+                        st.markdown("**Pergunta opcional para entender melhor**")
+                        st.write(guidance["pergunta_de_aprendizado"])
+                    if guidance.get("aprendizado"):
+                        st.info("Aprendizado: " + guidance["aprendizado"])
+                    if guidance.get("proximo_passo"):
+                        st.write("Próximo passo: " + guidance["proximo_passo"])
+                    if guidance.get("nao_contatar"):
+                        st.error("Pedido de não contato detectado. Registre e bloqueie novas abordagens.")
+            st.markdown("**Registrar interação**")
+            interaction_reply = st.session_state.get(f"sales_reply_{selected_id}", "")
+            guidance = st.session_state.get(f"sales_guidance_{selected_id}", {})
+            with st.form(f"sales_log_form_{selected_id}"):
+                channel = st.selectbox("Canal", ["WhatsApp", "Telefone", "E-mail", "LinkedIn", "Presencial", "Outro"], key=f"sales_channel_{selected_id}")
+                direction = st.selectbox("Tipo de interação", ["outbound", "inbound"], format_func=lambda x: "Mensagem enviada" if x=="outbound" else "Resposta recebida")
+                sent_text = st.text_area("O que foi enviado / conversado", value=st.session_state.get(f"sales_message_{selected_id}", ""), key=f"sales_sent_{selected_id}", height=90)
+                reply_text = st.text_area("Resposta do lead", value=interaction_reply, key=f"sales_log_reply_{selected_id}", height=80)
+                outcome = st.selectbox("Resultado", ["Positivo", "Negativo", "Neutro", "Sem resposta", "Não quer mais contato", "Avançou para proposta", "Cliente"], key=f"sales_outcome_{selected_id}")
+                objection = st.selectbox("Motivo / objeção", ["Não identificado", "Já tem site", "Já tem fornecedor", "Não vê necessidade", "Sem orçamento", "Não é prioridade", "Não é o momento", "Não chegou ao decisor", "Não confia / não conhece", "Preço", "Precisa falar com sócio", "Outro"], key=f"sales_objection_{selected_id}")
+                learning = st.text_area("O que aprendemos com essa resposta?", value=guidance.get("aprendizado", ""), key=f"sales_learning_{selected_id}")
+                next_action = st.text_input("Próxima ação combinada", value=guidance.get("proximo_passo", ""), key=f"sales_next_{selected_id}")
+                followup = st.text_input("Data de retorno (se autorizada, AAAA-MM-DD)", value="", key=f"sales_followup_{selected_id}")
+                submitted = st.form_submit_button("Salvar interação")
+                if submitted:
+                    no_contact = outcome == "Não quer mais contato" or bool(guidance.get("nao_contatar"))
+                    with db() as con:
+                        con.execute(
+                            """INSERT INTO sales_interactions
+                            (lead_id,created_at,stage,channel,direction,message_sent,reply_received,outcome,objection_reason,learning,next_action,followup_date,ai_guidance_json)
+                            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                            (int(selected_id), now_text(), stage, channel, direction, sent_text, reply_text, outcome, objection, learning, next_action, followup, json.dumps(guidance, ensure_ascii=False))
+                        )
+                        if no_contact:
+                            con.execute("UPDATE leads SET status='Não contatar', proxima_acao='', atualizado_em=? WHERE id=?", (now_text(), int(selected_id)))
+                        elif followup:
+                            con.execute("UPDATE leads SET proxima_acao=?, atualizado_em=? WHERE id=?", (f"Retomar em {followup}: {next_action}", now_text(), int(selected_id)))
+                    st.success("Interação registrada." + (" Lead marcado como Não contatar." if no_contact else ""))
+                    st.rerun()
+            with st.expander("Histórico de conversas deste lead"):
+                with db() as con:
+                    history = con.execute("SELECT * FROM sales_interactions WHERE lead_id=? ORDER BY id DESC LIMIT 30", (int(selected_id),)).fetchall()
+                if not history:
+                    st.info("Nenhuma interação registrada ainda.")
+                else:
+                    for item in history:
+                        st.markdown(f"**{item['created_at']} · {item['stage']} · {item['channel']} · {item['outcome']}**")
+                        if item["message_sent"]:
+                            st.caption("Enviado: " + item["message_sent"])
+                        if item["reply_received"]:
+                            st.write("Resposta: " + item["reply_received"])
+                        if item["objection_reason"] and item["objection_reason"] != "Não identificado":
+                            st.write("Motivo: " + item["objection_reason"])
+                        if item["learning"]:
+                            st.info("Aprendizado: " + item["learning"])
+                        if item["next_action"]:
+                            st.write("Próxima ação: " + item["next_action"])
+                        st.divider()
         with crm_tabs[1]:
             with st.form("edit_lead_form"):
                 st.markdown("**Dados comerciais e cadastrais**")
@@ -980,6 +1129,46 @@ with tabs[1]:
                         )
 
             st.divider()
+
+
+        with crm_tabs[4]:
+            st.markdown("### Academia de prospecção ABMSOL")
+            st.caption("Método consultivo recuperado da planilha comercial: conhecer, compreender, diagnosticar, contribuir, construir valor, decidir sem pressão e acompanhar.")
+            method_rows = [
+                ("1. Conhecer", "Criar conexão respeitosa. Pesquisar a empresa e personalizar com um detalhe verdadeiro.", "Como vocês começaram? Quais serviços são mais importantes?"),
+                ("2. Compreender", "Entender objetivos, prioridades, clientes e dificuldades antes de sugerir serviço.", "Como os clientes novos conhecem vocês? O que gostariam de melhorar?"),
+                ("3. Diagnosticar", "Validar sintomas e causas com evidências; separar hipótese de fato.", "Posso compartilhar algo que observei? Isso faz sentido para vocês?"),
+                ("4. Contribuir", "Entregar uma percepção útil antes de pedir contratação.", "Isso seria útil? Qual oportunidade teria mais impacto agora?"),
+                ("5. Construir valor", "Conectar criação ou melhoria do site ao objetivo declarado pelo cliente.", "Se melhorássemos esse ponto, o que mudaria? Faz sentido avaliar uma proposta?"),
+                ("6. Decidir sem pressão", "Explicar escopo, etapas e investimento; respeitar o não e o momento.", "O que falta esclarecer: solução, investimento ou momento?"),
+                ("7. Acompanhar", "Combinar próximos passos e aprender com os resultados.", "O que melhorou? Qual é o próximo objetivo?"),
+            ]
+            for title, description, questions in method_rows:
+                with st.expander(title):
+                    st.write(description)
+                    st.caption("Perguntas possíveis: " + questions)
+            st.markdown("**Princípios para a prospecção atual**")
+            st.write("- Priorizar empresas sem site confirmado ou com problemas reais no site.")
+            st.write("- Não afirmar que uma empresa não tem site apenas porque o CRM não encontrou um.")
+            st.write("- Não começar criticando o site; pedir permissão para compartilhar uma observação específica.")
+            st.write("- Não vender tecnologia: conectar a solução a um objetivo que o empresário declarou.")
+            st.write("- Uma pergunta por vez. Ouvir mais do que falar.")
+            st.write("- Não prometer posição no Google, vendas ou presença garantida em respostas de IA.")
+            st.write("- Respeitar imediatamente pedidos de não contato.")
+            st.markdown("**Como transformar uma objeção em aprendizado**")
+            st.write("Agradeça a resposta, pergunte uma única vez se a pessoa se sentir confortável em explicar o motivo e registre o que aprendeu. Não tente reverter uma recusa clara nem pergunte novamente após pedido para não contatar.")
+            objection_examples = [
+                ("Está caro", "O investimento está fora do orçamento agora ou ainda não ficou claro o valor que isso poderia trazer?"),
+                ("Já tenho site", "Ótimo! Ele atende ao que vocês esperam, especialmente apresentar os serviços e facilitar o contato?"),
+                ("Já tenho fornecedor", "Que bom que têm alguém de confiança. Não quero sugerir uma mudança sem necessidade."),
+                ("Não é prioridade", "Entendo. Você prefere que eu não retome ou faria sentido conversar em outro momento?"),
+                ("Preciso falar com meu sócio", "Perfeito. Há alguma informação que ajude você a compartilhar a ideia com ele?"),
+                ("Não tenho interesse", "Tudo bem, obrigado por me dizer. Se não for incômodo, posso perguntar se já estão bem atendidos ou se simplesmente não é uma prioridade?"),
+            ]
+            for objection_title, response in objection_examples:
+                st.markdown(f"**{objection_title}**")
+                st.write(response)
+            st.info("Uma objeção é informação, não um obstáculo a vencer. O objetivo é compreender e respeitar a decisão.")
 
         with crm_tabs[3]:
             st.markdown("### Auditoria digital do site")
