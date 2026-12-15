@@ -640,79 +640,112 @@ with tabs[1]:
 
         st.divider()
         with st.expander("Enriquecimento completo da empresa", expanded=True):
-            st.caption("Uma consulta busca dados cadastrais pelo CNPJ (incluindo o QSA) e a presença comercial no Google Maps. Confira a correspondência antes de salvar.")
-            cnpj_value = st.text_input("CNPJ (use o já cadastrado ou informe um número)", value=clean(selected.get("cnpj", "")), key=f"full_enrichment_cnpj_{selected_id}")
-            if st.button("Enriquecer cadastro completo", type="primary", key=f"full_enrichment_run_{selected_id}"):
-                cnpj_result = None
-                maps_results = []
-                pending = []
-                if cnpj_value.strip():
-                    try:
-                        with st.spinner("Consultando CNPJ e quadro societário..."): cnpj_result = lookup_cnpj(cnpj_value)
-                        st.session_state[f"full_cnpj_result_{selected_id}"] = cnpj_result
-                    except Exception as exc:
-                        pending.append("CNPJ, situação cadastral e quadro societário")
-                        st.session_state[f"full_cnpj_error_{selected_id}"] = str(exc)
-                else:
-                    pending.append("CNPJ, situação cadastral e quadro societário (informe o CNPJ)")
-                    st.session_state[f"full_cnpj_error_{selected_id}"] = "CNPJ não informado."
+            st.caption("Pesquisa o CNPJ no Google, permite confirmar o resultado e então consulta a BrasilAPI (incluindo QSA). Também pesquisa o Google Maps para atualizar os dados comerciais.")
+            if st.button("Pesquisar CNPJ e atualizar dados no Google", type="primary", key=f"full_enrichment_run_{selected_id}"):
+                for prefix in ("full_cnpj_candidates_", "full_maps_results_", "full_cnpj_error_", "full_maps_error_"):
+                    st.session_state.pop(prefix + str(selected_id), None)
                 try:
-                    with st.spinner("Pesquisando a empresa no Google Maps..."):
+                    with st.spinner("Pesquisando CNPJ no Google e empresa no Maps..."):
                         with MapsScraper(headless=True) as scraper:
+                            cnpj_candidates = scraper.search_cnpj_google(clean(selected["empresa"]), clean(selected["cidade"]), max_results=8)
                             maps_results = scraper.search_business(clean(selected["empresa"]), clean(selected["cidade"]), max_results=5, delay=1.5)
+                    existing_cnpj = clean(selected.get("cnpj", ""))
+                    if existing_cnpj and not any(re.sub(r"\D", "", item.get("cnpj", "")) == re.sub(r"\D", "", existing_cnpj) for item in cnpj_candidates):
+                        cnpj_candidates.insert(0, {"cnpj": existing_cnpj, "cnpj_formatado": existing_cnpj, "titulo": "CNPJ já cadastrado no CRM", "url": "", "trecho": "Número já existente no cadastro; confirme se pertence a esta empresa.", "fonte": "CRM"})
+                    st.session_state[f"full_cnpj_candidates_{selected_id}"] = cnpj_candidates
                     st.session_state[f"full_maps_results_{selected_id}"] = maps_results
-                    if not maps_results: pending.extend(["telefone comercial", "site", "perfil Google", "endereço comercial", "avaliação Google"])
+                    if not cnpj_candidates:
+                        st.session_state[f"full_cnpj_error_{selected_id}"] = "O Google não retornou CNPJ identificável nos resultados."
+                    if not maps_results:
+                        st.session_state[f"full_maps_error_{selected_id}"] = "Nenhum resultado de empresa foi identificado no Google Maps."
                 except Exception as exc:
-                    pending.extend(["telefone comercial", "site", "perfil Google", "endereço comercial", "avaliação Google"])
+                    st.session_state[f"full_cnpj_error_{selected_id}"] = str(exc)
                     st.session_state[f"full_maps_error_{selected_id}"] = str(exc)
-                st.session_state[f"full_enrichment_pending_{selected_id}"] = pending
-                set_enrichment_pending(selected_id, pending)
-            cnpj_result = st.session_state.get(f"full_cnpj_result_{selected_id}")
+
+            cnpj_candidates = st.session_state.get(f"full_cnpj_candidates_{selected_id}", [])
             maps_results = st.session_state.get(f"full_maps_results_{selected_id}", [])
-            if st.session_state.get(f"full_cnpj_error_{selected_id}"): st.warning("Parte cadastral pendente: " + st.session_state[f"full_cnpj_error_{selected_id}"])
-            if st.session_state.get(f"full_maps_error_{selected_id}"): st.warning("Parte Google Maps pendente: " + st.session_state[f"full_maps_error_{selected_id}"])
-            if cnpj_result:
-                st.markdown("**Dados cadastrais e quadro societário encontrados**")
-                st.write(f"**CNPJ:** {cnpj_result.get('cnpj')} · **Razão social:** {cnpj_result.get('razao_social')} · **Situação:** {cnpj_result.get('situacao_cadastral')}")
-                st.write(f"**Telefone público:** {cnpj_result.get('telefone_publico') or 'Não informado'} · **Atividade:** {cnpj_result.get('cnae_principal') or 'Não informada'}")
-                for partner in cnpj_result.get("qsa", []): st.write("• " + str(partner.get("nome") or "Nome não informado") + " — " + str(partner.get("qualificacao") or "Qualificação não informada") + " · desde " + str(partner.get("data_entrada") or "data não informada"))
-                with st.expander("Dossiê complementar da Receita / CNPJ"): st.json(cnpj_result.get("dados_complementares", {}))
+            if st.session_state.get(f"full_cnpj_error_{selected_id}"):
+                st.warning("Pesquisa de CNPJ: " + st.session_state[f"full_cnpj_error_{selected_id}"])
+            if st.session_state.get(f"full_maps_error_{selected_id}"):
+                st.warning("Google Maps: " + st.session_state[f"full_maps_error_{selected_id}"])
+
+            selected_cnpj_candidate = None
+            if cnpj_candidates:
+                cnpj_labels = [
+                    f"{item.get('cnpj_formatado') or item.get('cnpj')} — {item.get('titulo') or 'Resultado Google'}"
+                    for item in cnpj_candidates
+                ]
+                cnpj_idx = st.selectbox("Confirme o CNPJ encontrado no Google", range(len(cnpj_labels)), format_func=lambda x: cnpj_labels[x], key=f"full_cnpj_match_{selected_id}")
+                selected_cnpj_candidate = cnpj_candidates[cnpj_idx]
+                st.caption(selected_cnpj_candidate.get("trecho") or "Trecho não disponível.")
+                if selected_cnpj_candidate.get("url"):
+                    st.markdown(f"[Abrir resultado original do Google]({selected_cnpj_candidate['url']})")
+
             selected_map = None
             if maps_results:
                 labels = [f"{item.get('nome') or 'Nome não informado'} — {item.get('endereco') or 'Endereço não informado'}" for item in maps_results]
-                idx = st.selectbox("Confirme qual resultado corresponde à empresa", range(len(labels)), format_func=lambda x: labels[x], key=f"full_maps_match_{selected_id}")
+                idx = st.selectbox("Confirme a empresa no Google Maps", range(len(labels)), format_func=lambda x: labels[x], key=f"full_maps_match_{selected_id}")
                 selected_map = maps_results[idx]
                 st.write(f"**Telefone Maps:** {selected_map.get('telefone') or 'Não encontrado'} · **Site:** {selected_map.get('website') or 'Não encontrado'}")
                 st.write(f"**Endereço:** {selected_map.get('endereco') or 'Não encontrado'} · **Perfil:** {selected_map.get('maps_url') or 'Não encontrado'}")
-            if cnpj_result or maps_results:
-                if st.button("Confirmar e salvar enriquecimento", type="primary", key=f"full_enrichment_apply_{selected_id}"):
+
+            if cnpj_candidates or maps_results:
+                if st.button("Confirmar resultado e salvar enriquecimento", type="primary", key=f"full_enrichment_apply_{selected_id}"):
                     applied = []
-                    if cnpj_result: applied.extend(apply_cnpj_enrichment(selected_id, cnpj_result))
                     missing = []
+                    if selected_cnpj_candidate:
+                        try:
+                            with st.spinner("Consultando dados cadastrais e quadro societário na BrasilAPI..."):
+                                cnpj_result = lookup_cnpj(selected_cnpj_candidate.get("cnpj", ""))
+                            applied.extend(apply_cnpj_enrichment(selected_id, cnpj_result))
+                        except Exception as exc:
+                            missing.extend(["CNPJ", "situação cadastral", "quadro societário"])
+                            st.warning(f"Não foi possível validar o CNPJ na BrasilAPI: {exc}")
+                    else:
+                        missing.extend(["CNPJ", "situação cadastral", "quadro societário"])
+
                     if selected_map:
-                        payload = {"telefone":selected_map.get("telefone"),"site":selected_map.get("website"),"perfil_google":selected_map.get("maps_url"),"endereco":selected_map.get("endereco"),"place_id":selected_map.get("place_id"),"avaliacao_google":selected_map.get("avaliacao"),"numero_avaliacoes":selected_map.get("total_avaliacoes"),"consultado_em":now_text()}
+                        payload = {
+                            "telefone": selected_map.get("telefone"), "site": selected_map.get("website"),
+                            "perfil_google": selected_map.get("maps_url"), "endereco": selected_map.get("endereco"),
+                            "place_id": selected_map.get("place_id"), "avaliacao_google": selected_map.get("avaliacao"),
+                            "numero_avaliacoes": selected_map.get("total_avaliacoes"), "consultado_em": now_text(),
+                        }
                         applied.extend(apply_google_place(selected_id, payload, provider="Google Maps via Playwright (captura pública)"))
-                        missing = [label for label,key in (("telefone comercial","telefone"),("site","site"),("perfil Google","perfil_google"),("endereço comercial","endereco"),("avaliação Google","avaliacao_google"),("quantidade de avaliações","numero_avaliacoes")) if payload.get(key) in (None,"")]
-                    else: missing.extend(["telefone comercial","site","perfil Google","endereço comercial","avaliação Google"])
-                    if not cnpj_result: missing.extend(["CNPJ","situação cadastral","quadro societário"])
+                        missing.extend([
+                            label for label, key in (
+                                ("telefone comercial", "telefone"), ("site", "site"), ("perfil Google", "perfil_google"),
+                                ("endereço comercial", "endereco"), ("avaliação Google", "avaliacao_google"),
+                                ("quantidade de avaliações", "numero_avaliacoes"),
+                            ) if payload.get(key) in (None, "")
+                        ])
+                    else:
+                        missing.extend(["telefone comercial", "site", "perfil Google", "endereço comercial", "avaliação Google"])
+
+                    missing = list(dict.fromkeys(missing))
                     set_enrichment_pending(selected_id, missing)
-                    st.session_state[f"full_enrichment_pending_{selected_id}"] = missing
-                    for prefix in ("full_cnpj_result_","full_maps_results_","full_cnpj_error_","full_maps_error_"): st.session_state.pop(prefix + str(selected_id), None)
-                    st.success("Enriquecimento salvo. Campos preenchidos: " + (", ".join(applied) if applied else "nenhum campo vazio foi alterado."))
-                    if missing: st.warning("Ainda pendente para pesquisa manual: " + ", ".join(missing))
+                    for prefix in ("full_cnpj_candidates_", "full_maps_results_", "full_cnpj_error_", "full_maps_error_", "full_cnpj_match_", "full_maps_match_"):
+                        st.session_state.pop(prefix + str(selected_id), None)
+                    st.success("Enriquecimento concluído. Campos atualizados: " + (", ".join(applied) if applied else "nenhum dado novo retornado."))
+                    if missing:
+                        st.warning("Ainda pendente para pesquisa manual: " + ", ".join(missing))
                     st.rerun()
+
             pending = st.session_state.get(f"full_enrichment_pending_{selected_id}")
             if pending is None:
-                try: pending = json.loads(clean(selected.get("enrichment_pending_json", "[]")) or "[]")
-                except (TypeError, ValueError): pending = []
+                try:
+                    pending = json.loads(clean(selected.get("enrichment_pending_json", "[]")) or "[]")
+                except (TypeError, ValueError):
+                    pending = []
             if pending:
                 st.warning("Informações pendentes: " + ", ".join(pending))
-                query = quote_plus(f"{clean(selected['empresa'])} {clean(selected['cidade'])}")
-                st.markdown(f"[Pesquisar empresa e CNPJ no Google](https://www.google.com/search?q={query}+CNPJ) · [Pesquisar no Maps](https://www.google.com/maps/search/{query}) · [Pesquisar com IA](https://www.google.com/search?udm=50&q={query})")
-            try: dossier = json.loads(clean(selected.get("dados_complementares_json", "{}")) or "{}")
-            except (TypeError, ValueError): dossier = {}
+            try:
+                dossier = json.loads(clean(selected.get("dados_complementares_json", "{}")) or "{}")
+            except (TypeError, ValueError):
+                dossier = {}
             if dossier:
-                with st.expander("Dossiê complementar já salvo"): st.json(dossier)
+                with st.expander("Dossiê complementar já salvo"):
+                    st.json(dossier)
 
         with st.expander("Quadro societário e histórico de consultas"):
             stored_qsa = selected.get("qsa_json", "[]")
