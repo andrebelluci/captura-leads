@@ -177,12 +177,12 @@ class MapsScraper:
         candidates = []
         seen = set()
         for match in pattern.finditer(body):
-            digits = re.sub(r"\\D", "", match.group(1))
+            digits = re.sub(r"\D", "", match.group(1))
             if len(digits) != 14 or digits in seen:
                 continue
             seen.add(digits)
             start, end = max(0, match.start() - 220), min(len(body), match.end() + 220)
-            snippet = re.sub(r"\\s+", " ", body[start:end]).strip()
+            snippet = re.sub(r"\s+", " ", body[start:end]).strip()
             related = next((item for item in links if any(token in item["title"].casefold() for token in name.casefold().split()[:2])), None)
             candidates.append({
                 "cnpj": digits,
