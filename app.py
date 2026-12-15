@@ -407,7 +407,9 @@ def apply_google_place(lead_id: int, result: dict, provider: str = "Google Maps 
         applied = []
         for source_key, target_key in mapping.items():
             value = clean(result.get(source_key))
-            if value and not clean(row[target_key]):
+            # Telefone confirmado no Maps substitui o telefone antigo; outros campos preenchem lacunas.
+            should_update = bool(value) and (target_key == "telefone" or not clean(row[target_key]))
+            if should_update and value != clean(row[target_key]):
                 updates[target_key] = value
                 applied.append(target_key)
         for source_key, target_key in (("avaliacao_google", "avaliacao_google"),
