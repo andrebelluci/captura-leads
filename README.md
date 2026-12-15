@@ -306,3 +306,12 @@ A extração pesquisa com variações do nome e da cidade e também abre página
 ### Pesquisa sem Search Grounding pago
 
 O enriquecimento coleta páginas e trechos públicos do Google por Playwright e envia o conteúdo coletado ao Gemini API sem habilitar Google Search Grounding. Isso evita a cota separada de Search Grounding, mas não elimina os limites gratuitos de chamadas/tokens da própria Gemini API. A coleta depende do acesso público às páginas e pode falhar diante de bloqueios, CAPTCHA ou mudanças no mecanismo de busca. O Gemini interpreta apenas as evidências coletadas; não deve inventar CNPJ ou contatos. As URLs de origem são mantidas para conferência.
+
+
+### Organização da ficha do CRM para prospecção
+
+Dentro da aba CRM, cada lead é organizado em quatro abas: **Prospecção** (resumo de oportunidade, decisores e canais), **Cadastro** (dados editáveis e acompanhamento), **Enriquecimento** (CNPJ, Maps, QSA, contatos públicos e histórico) e **Auditoria** (avaliação do site ou presença cadastrada). O filtro **Oportunidade digital** permite separar empresas sem site cadastrado das que possuem site.
+
+A ficha de prospecção prioriza a identificação do decisor e de canais profissionais. Telefone comercial não é tratado automaticamente como telefone direto do decisor nem como WhatsApp. A ausência de site no CRM é um sinal para verificar, não prova de que a empresa não tenha site.
+
+As auditorias passaram a priorizar a oferta de criação/melhoria de sites e, quando houver evidência, presença no Google e nas IAs. Outros serviços só devem ser sugeridos quando os dados apresentarem uma necessidade específica.
