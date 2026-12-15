@@ -576,488 +576,553 @@ with tabs[1]:
         selected_label = st.selectbox("Abrir cadastro para atualizar", list(options))
         selected_id = options[selected_label]
         selected = leads_df[leads_df["id"] == selected_id].iloc[0]
-        with st.form("edit_lead_form"):
-            st.markdown("**Dados comerciais e cadastrais**")
-            cnpj_col, legal_col = st.columns(2)
-            profile_cnpj = cnpj_col.text_input("CNPJ", value=clean(selected.get("cnpj", "")))
-            profile_legal = legal_col.text_input("Razão social", value=clean(selected.get("razao_social", "")))
-            name_col, status_col = st.columns(2)
-            profile_trade_name = name_col.text_input("Nome fantasia", value=clean(selected.get("nome_fantasia", "")))
-            profile_company = status_col.text_input("Nome de exibição", value=clean(selected["empresa"]))
-            phone_col, site_col = st.columns(2)
-            profile_phone = phone_col.text_input("Telefone comercial", value=clean(selected["telefone"]))
-            profile_site = site_col.text_input("Site oficial", value=clean(selected["site"]))
-            maps_col, email_col = st.columns(2)
-            profile_maps = maps_col.text_input("Perfil Google / Maps", value=clean(selected["perfil_google"]))
-            profile_email = email_col.text_input("E-mail público da empresa", value=clean(selected.get("email_publico", "")))
-            profile_address = st.text_input("Endereço", value=clean(selected.get("endereco", "")))
-            cnae_col, legal_status_col = st.columns(2)
-            profile_cnae = cnae_col.text_input("Atividade principal (CNAE)", value=clean(selected.get("cnae_principal", "")))
-            profile_legal_status = legal_status_col.text_input("Situação cadastral CNPJ", value=clean(selected.get("situacao_cadastral", "")))
-            st.markdown("**Responsável / contato profissional**")
-            owner_col, role_col = st.columns(2)
-            profile_owner = owner_col.text_input("Nome do sócio ou responsável", value=clean(selected.get("owner_name", "")))
-            profile_owner_role = role_col.text_input("Qualificação / cargo", value=clean(selected.get("owner_role", "")))
-            owner_phone_col, owner_email_col = st.columns(2)
-            profile_owner_phone = owner_phone_col.text_input("Telefone profissional público do responsável", value=clean(selected.get("owner_professional_phone", "")))
-            profile_owner_email = owner_email_col.text_input("E-mail profissional público do responsável", value=clean(selected.get("owner_professional_email", "")))
-            profile_owner_source = st.text_input("Fonte do contato do responsável", value=clean(selected.get("owner_contact_source", "")))
-            st.caption("Não registre telefones pessoais privados obtidos sem autorização. Prefira canais publicados para contato profissional.")
-            st.divider()
-            c1, c2 = st.columns(2)
-            new_status = c1.selectbox("Status", ["Novo", "Pesquisar", "Qualificado", "Contato iniciado",
+        crm_tabs = st.tabs(["Prospecção", "Cadastro", "Enriquecimento", "Auditoria"])
+        with crm_tabs[0]:
+            st.caption("Visão rápida para decidir quem abordar, por qual canal e com qual oportunidade.")
+            try:
+                saved_gemini = json.loads(clean(selected.get("gemini_research_json", "{}")) or "{}")
+            except (TypeError, ValueError):
+                saved_gemini = {}
+            saved_contacts = saved_gemini.get("contatos_socios", {})
+            contact_items = saved_contacts.get("contatos", []) if isinstance(saved_contacts, dict) else []
+            qsa_preview = json.loads(clean(selected.get("qsa_json", "[]")) or "[]")
+            site_exists = bool(clean(selected.get("site", "")))
+            st.markdown("**Oportunidade principal**")
+            if not site_exists:
+                st.warning("Sem site cadastrado no CRM — verificar se a empresa realmente não possui site. Este é um alvo prioritário da prospecção.")
+            else:
+                st.info("A empresa possui site cadastrado. Consulte a auditoria para identificar problemas reais antes de abordar.")
+            summary_cols = st.columns(3)
+            summary_cols[0].metric("Telefone comercial", clean(selected.get("telefone")) or "Não encontrado")
+            summary_cols[1].metric("E-mail público", clean(selected.get("email_publico")) or "Não encontrado")
+            summary_cols[2].metric("Avaliação Google", str(selected.get("avaliacao_google")) if clean(selected.get("avaliacao_google")) else "Não informada")
+            st.markdown("**Quem pode decidir**")
+            if qsa_preview:
+                for person in qsa_preview[:5]:
+                    st.write(f"• {person.get('nome','Nome não informado')} — {person.get('qualificacao','Qualificação não informada')}")
+            elif clean(selected.get("owner_name", "")):
+                st.write(f"{clean(selected.get('owner_name'))} — {clean(selected.get('owner_role')) or 'Função não informada'}")
+            else:
+                st.info("Responsável ainda não identificado. Use a aba Enriquecimento para pesquisar o QSA.")
+            st.markdown("**Canais profissionais identificados**")
+            if clean(selected.get("owner_professional_phone", "")):
+                st.write(f"Telefone do responsável: {clean(selected.get('owner_professional_phone'))}")
+            if clean(selected.get("owner_professional_email", "")):
+                st.write(f"E-mail do responsável: {clean(selected.get('owner_professional_email'))}")
+            if contact_items:
+                for person_contact in contact_items[:5]:
+                    st.write(f"**{person_contact.get('nome_socio') or 'Sócio'}**")
+                    st.write(f"Telefone profissional: {person_contact.get('telefone_profissional') or 'Não encontrado'} · WhatsApp: {person_contact.get('whatsapp_status') or 'não verificado'}")
+                    st.write(f"E-mail: {person_contact.get('email_profissional') or 'Não encontrado'}")
+                    if person_contact.get("url_profissional"):
+                        st.markdown(f"[Abrir perfil profissional]({person_contact['url_profissional']})")
+                    if person_contact.get("fonte_url"):
+                        st.caption(f"Fonte: {person_contact['fonte_url']}")
+            elif not clean(selected.get("owner_professional_phone", "")) and not clean(selected.get("owner_professional_email", "")):
+                st.info("Ainda não há contato direto confirmado. Telefone comercial não deve ser tratado automaticamente como contato do decisor.")
+            st.markdown("**Presença digital**")
+            st.write(f"Site: {clean(selected.get('site')) or 'Não cadastrado'}")
+            if clean(selected.get("perfil_google")):
+                st.markdown(f"[Abrir perfil Google / Maps]({clean(selected.get('perfil_google'))})")
+            digital_links = saved_gemini.get("presenca_digital", []) if isinstance(saved_gemini, dict) else []
+            for link in digital_links[:8]:
+                if link.get("url"):
+                    st.markdown(f"- [{link.get('tipo') or 'Link'} — {link.get('nome') or link['url']}]({link['url']})")
+            st.markdown("**Acompanhamento**")
+            st.write(f"Status: {clean(selected.get('status')) or 'Novo'} · Prioridade: {clean(selected.get('prioridade')) or 'Não definida'}")
+            st.write(f"Próxima ação: {clean(selected.get('proxima_acao')) or 'Definir próxima ação'}")
+            if clean(selected.get("diagnostico_ia")):
+                with st.expander("Último diagnóstico Gemini"):
+                    st.write(selected.get("diagnostico_ia"))
+                    st.write("Mensagem sugerida:", selected.get("mensagem_ia"))
+        with crm_tabs[1]:
+            with st.form("edit_lead_form"):
+                st.markdown("**Dados comerciais e cadastrais**")
+                cnpj_col, legal_col = st.columns(2)
+                profile_cnpj = cnpj_col.text_input("CNPJ", value=clean(selected.get("cnpj", "")))
+                profile_legal = legal_col.text_input("Razão social", value=clean(selected.get("razao_social", "")))
+                name_col, status_col = st.columns(2)
+                profile_trade_name = name_col.text_input("Nome fantasia", value=clean(selected.get("nome_fantasia", "")))
+                profile_company = status_col.text_input("Nome de exibição", value=clean(selected["empresa"]))
+                phone_col, site_col = st.columns(2)
+                profile_phone = phone_col.text_input("Telefone comercial", value=clean(selected["telefone"]))
+                profile_site = site_col.text_input("Site oficial", value=clean(selected["site"]))
+                maps_col, email_col = st.columns(2)
+                profile_maps = maps_col.text_input("Perfil Google / Maps", value=clean(selected["perfil_google"]))
+                profile_email = email_col.text_input("E-mail público da empresa", value=clean(selected.get("email_publico", "")))
+                profile_address = st.text_input("Endereço", value=clean(selected.get("endereco", "")))
+                cnae_col, legal_status_col = st.columns(2)
+                profile_cnae = cnae_col.text_input("Atividade principal (CNAE)", value=clean(selected.get("cnae_principal", "")))
+                profile_legal_status = legal_status_col.text_input("Situação cadastral CNPJ", value=clean(selected.get("situacao_cadastral", "")))
+                st.markdown("**Responsável / contato profissional**")
+                owner_col, role_col = st.columns(2)
+                profile_owner = owner_col.text_input("Nome do sócio ou responsável", value=clean(selected.get("owner_name", "")))
+                profile_owner_role = role_col.text_input("Qualificação / cargo", value=clean(selected.get("owner_role", "")))
+                owner_phone_col, owner_email_col = st.columns(2)
+                profile_owner_phone = owner_phone_col.text_input("Telefone profissional público do responsável", value=clean(selected.get("owner_professional_phone", "")))
+                profile_owner_email = owner_email_col.text_input("E-mail profissional público do responsável", value=clean(selected.get("owner_professional_email", "")))
+                profile_owner_source = st.text_input("Fonte do contato do responsável", value=clean(selected.get("owner_contact_source", "")))
+                st.caption("Não registre telefones pessoais privados obtidos sem autorização. Prefira canais publicados para contato profissional.")
+                st.divider()
+                c1, c2 = st.columns(2)
+                new_status = c1.selectbox("Status", ["Novo", "Pesquisar", "Qualificado", "Contato iniciado",
+                                                      "Aguardando resposta", "Reunião", "Proposta", "Cliente",
+                                                      "Não contatar", "Descartado"],
+                                          index=(["Novo", "Pesquisar", "Qualificado", "Contato iniciado",
                                                   "Aguardando resposta", "Reunião", "Proposta", "Cliente",
-                                                  "Não contatar", "Descartado"],
-                                      index=(["Novo", "Pesquisar", "Qualificado", "Contato iniciado",
-                                              "Aguardando resposta", "Reunião", "Proposta", "Cliente",
-                                              "Não contatar", "Descartado"].index(selected["status"])
-                                             if selected["status"] in ["Novo", "Pesquisar", "Qualificado",
-                                                "Contato iniciado", "Aguardando resposta", "Reunião", "Proposta",
-                                                "Cliente", "Não contatar", "Descartado"] else 0))
-            new_priority = c2.selectbox("Prioridade", ["", "Muito alta", "Alta", "Média", "Baixa"])
-            new_action = st.text_input("Próxima ação", value=clean(selected["proxima_acao"]))
-            new_notes = st.text_area("Observações e histórico", value=clean(selected["observacoes"]))
-            if st.form_submit_button("Salvar alterações", type="primary"):
-                update_crm(selected_id, new_status, new_action, new_notes, new_priority)
-                update_lead_profile(selected_id, {
-                    "cnpj": profile_cnpj, "razao_social": profile_legal,
-                    "nome_fantasia": profile_trade_name, "empresa": profile_company,
-                    "telefone": profile_phone, "site": profile_site,
-                    "perfil_google": profile_maps, "email_publico": profile_email,
-                    "endereco": profile_address, "cnae_principal": profile_cnae,
-                    "situacao_cadastral": profile_legal_status,
-                    "owner_name": profile_owner, "owner_role": profile_owner_role,
-                    "owner_professional_phone": profile_owner_phone,
-                    "owner_professional_email": profile_owner_email,
-                    "owner_contact_source": profile_owner_source,
-                    "observacoes": new_notes
-                })
-                st.success("Cadastro e contatos atualizados.")
-                st.rerun()
-        if clean(selected["diagnostico_ia"]):
-            st.markdown("**Último diagnóstico Gemini**")
-            st.write(selected["diagnostico_ia"])
-            st.write("Mensagem sugerida:", selected["mensagem_ia"])
+                                                  "Não contatar", "Descartado"].index(selected["status"])
+                                                 if selected["status"] in ["Novo", "Pesquisar", "Qualificado",
+                                                    "Contato iniciado", "Aguardando resposta", "Reunião", "Proposta",
+                                                    "Cliente", "Não contatar", "Descartado"] else 0))
+                new_priority = c2.selectbox("Prioridade", ["", "Muito alta", "Alta", "Média", "Baixa"])
+                new_action = st.text_input("Próxima ação", value=clean(selected["proxima_acao"]))
+                new_notes = st.text_area("Observações e histórico", value=clean(selected["observacoes"]))
+                if st.form_submit_button("Salvar alterações", type="primary"):
+                    update_crm(selected_id, new_status, new_action, new_notes, new_priority)
+                    update_lead_profile(selected_id, {
+                        "cnpj": profile_cnpj, "razao_social": profile_legal,
+                        "nome_fantasia": profile_trade_name, "empresa": profile_company,
+                        "telefone": profile_phone, "site": profile_site,
+                        "perfil_google": profile_maps, "email_publico": profile_email,
+                        "endereco": profile_address, "cnae_principal": profile_cnae,
+                        "situacao_cadastral": profile_legal_status,
+                        "owner_name": profile_owner, "owner_role": profile_owner_role,
+                        "owner_professional_phone": profile_owner_phone,
+                        "owner_professional_email": profile_owner_email,
+                        "owner_contact_source": profile_owner_source,
+                        "observacoes": new_notes
+                    })
+                    st.success("Cadastro e contatos atualizados.")
+                    st.rerun()
+            if clean(selected["diagnostico_ia"]):
+                st.markdown("**Último diagnóstico Gemini**")
+                st.write(selected["diagnostico_ia"])
+                st.write("Mensagem sugerida:", selected["mensagem_ia"])
 
-        st.divider()
-        with st.expander("Enriquecimento completo da empresa", expanded=True):
-            st.caption("Gemini pesquisa o CNPJ na web com fontes verificáveis. Após sua confirmação, a BrasilAPI retorna cadastro e QSA. O Google Maps continua atualizando os dados comerciais.")
-            if st.button("Pesquisar CNPJ com Gemini e atualizar dados do Maps", type="primary", key=f"full_enrichment_run_{selected_id}"):
-                for prefix in ("full_cnpj_candidates_", "full_maps_results_", "full_cnpj_error_", "full_maps_error_", "full_cnpj_match_", "full_maps_match_"):
-                    st.session_state.pop(prefix + str(selected_id), None)
-                cnpj_candidates = []
-                maps_results = []
-                try:
-                    api_key = os.getenv("GEMINI_API_KEY", "").strip()
-                    model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip()
-                    with st.spinner("Coletando páginas públicas para análise do Gemini..."):
-                        with MapsScraper(headless=True) as scraper:
-                            evidence = scraper.search_web_evidence(
-                                f'"{clean(selected["empresa"])}" "{clean(selected["cidade"])}" CNPJ',
-                                max_pages=8,
-                            )
-                            evidence += scraper.search_web_evidence(
-                                f'"{clean(selected["empresa"])}" "{clean(selected["cidade"])}" site telefone contato',
-                                max_pages=5,
-                            )
-                    prompt = (
-                        "Analise as evidências públicas coletadas abaixo. Não faça pesquisa externa nem presuma fatos "
-                        "além do conteúdo fornecido. Identifique CNPJ somente quando o texto e a URL sustentarem "
-                        "a associação com a empresa informada. Identifique também presença digital pública. "
-                        "Empresa: " + clean(selected["empresa"]) + ". Cidade: " + clean(selected["cidade"]) + ". "
-                        "Retorne JSON: {\"cnpj_candidatos\":[{\"cnpj\":\"14 dígitos\",\"razao_social\":\"\","
-                        "\"nome_fantasia\":\"\",\"endereco\":\"\",\"evidencia\":\"\",\"fonte_url\":\"\","
-                        "\"confianca\":\"alta|media|baixa\"}],\"presenca_digital\":[{\"tipo\":\"site|linktree|beacons|"
-                        "doctoralia|instagram|facebook|linkedin|agendamento|diretorio|outro\",\"nome\":\"\","
-                        "\"url\":\"\",\"descricao\":\"\",\"fonte_url\":\"\"}]}. Não invente dados. "
-                        "EVIDÊNCIAS: " + json.dumps(evidence, ensure_ascii=False)[:42000]
-                    )
-                    with st.spinner("Gemini analisando evidências sem Search Grounding..."):
-                        gemini_result = gemini_grounded_research(prompt, api_key, model)
-                    gemini_result["_fontes"] = [{"title": x.get("title"), "url": x.get("url")} for x in evidence if x.get("url")]
-                    gemini_result["_grounded"] = bool(evidence)
-                    st.session_state[f"gemini_company_result_{selected_id}"] = gemini_result
-                    cnpj_candidates = []
-                    for item in gemini_result.get("cnpj_candidatos", []):
-                        number = re.sub(r"\D", "", str(item.get("cnpj", "")))
-                        if len(number) == 14:
-                            cnpj_candidates.append({
-                                "cnpj": number, "cnpj_formatado": number,
-                                "titulo": item.get("razao_social") or item.get("nome_fantasia") or "Candidato Gemini",
-                                "trecho": item.get("evidencia") or "",
-                                "url": item.get("fonte_url") or "",
-                                "confianca": item.get("confianca") or "não informada",
-                            })
-                    if not evidence:
-                        st.session_state[f"full_cnpj_error_{selected_id}"] = "Não foi possível coletar páginas públicas para análise."
-                except Exception as exc:
-                    st.session_state[f"full_cnpj_error_{selected_id}"] = str(exc)
-                try:
-                    with st.spinner("Pesquisando dados comerciais no Google Maps..."):
-                        with MapsScraper(headless=True) as scraper:
-                            maps_results = scraper.search_business(clean(selected["empresa"]), clean(selected["cidade"]), max_results=5, delay=1.5)
-                except Exception as exc:
-                    st.session_state[f"full_maps_error_{selected_id}"] = str(exc)
-                existing_cnpj = clean(selected.get("cnpj", ""))
-                if existing_cnpj and not any(re.sub(r"\D", "", item.get("cnpj", "")) == re.sub(r"\D", "", existing_cnpj) for item in cnpj_candidates):
-                    cnpj_candidates.insert(0, {"cnpj": existing_cnpj, "cnpj_formatado": existing_cnpj, "titulo": "CNPJ já cadastrado no CRM", "url": "", "trecho": "Número já existente no cadastro; confirme se pertence a esta empresa.", "fonte": "CRM"})
-                st.session_state[f"full_cnpj_candidates_{selected_id}"] = cnpj_candidates
-                st.session_state[f"full_maps_results_{selected_id}"] = maps_results
-                if not cnpj_candidates and not st.session_state.get(f"full_cnpj_error_{selected_id}"):
-                    st.session_state[f"full_cnpj_error_{selected_id}"] = "O Google não retornou CNPJ identificável nos resultados."
-                if not maps_results and not st.session_state.get(f"full_maps_error_{selected_id}"):
-                    st.session_state[f"full_maps_error_{selected_id}"] = "Nenhum resultado de empresa foi identificado no Google Maps."
+            st.divider()
 
-            cnpj_candidates = st.session_state.get(f"full_cnpj_candidates_{selected_id}", [])
-            maps_results = st.session_state.get(f"full_maps_results_{selected_id}", [])
-            if st.session_state.get(f"full_cnpj_error_{selected_id}"):
-                st.warning("Pesquisa de CNPJ com Gemini: " + st.session_state[f"full_cnpj_error_{selected_id}"])
-            if st.session_state.get(f"full_maps_error_{selected_id}"):
-                st.warning("Google Maps: " + st.session_state[f"full_maps_error_{selected_id}"])
-
-            selected_cnpj_candidate = None
-            if cnpj_candidates:
-                cnpj_labels = [
-                    f"{item.get('cnpj_formatado') or item.get('cnpj')} — {item.get('titulo') or 'Resultado Google'}"
-                    for item in cnpj_candidates
-                ]
-                cnpj_idx = st.selectbox("Confirme o CNPJ identificado pelo Gemini", range(len(cnpj_labels)), format_func=lambda x: cnpj_labels[x], key=f"full_cnpj_match_{selected_id}")
-                selected_cnpj_candidate = cnpj_candidates[cnpj_idx]
-                st.caption(selected_cnpj_candidate.get("trecho") or "Evidência não disponível.")
-                st.caption("Confiança indicada pelo Gemini: " + str(selected_cnpj_candidate.get("confianca", "não informada")))
-                gemini_sources = st.session_state.get(f"gemini_company_result_{selected_id}", {}).get("_fontes", [])
-                for source in gemini_sources[:10]:
-                    st.markdown(f"- [{source.get('title')}]({source.get('url')})")
-                if selected_cnpj_candidate.get("url"):
-                    st.markdown(f"[Abrir resultado original do Google]({selected_cnpj_candidate['url']})")
-
-            if research := st.session_state.get(f"gemini_company_result_{selected_id}", {}):
-                digital_links = research.get("presenca_digital", [])
-                if digital_links:
-                    st.markdown("**Links e presença digital encontrados pelo Gemini**")
-                    for item in digital_links:
-                        label = f"{item.get('tipo') or 'link'} — {item.get('nome') or item.get('url') or 'Resultado'}"
-                        if item.get("url"):
-                            st.markdown(f"- [{label}]({item['url']})")
-                        if item.get("descricao"):
-                            st.caption(item["descricao"])
-                for source in research.get("_fontes", [])[:12]:
-                    st.markdown(f"- [{source.get('title')}]({source.get('url')})")
-                if research.get("_consultas_google"):
-                    st.caption("Pesquisas do Gemini: " + " · ".join(research["_consultas_google"][:8]))
-                if research.get("_sugestoes_google_html"):
-                    st.markdown(research["_sugestoes_google_html"], unsafe_allow_html=True)
-
-            selected_map = None
-            if maps_results:
-                labels = [f"{item.get('nome') or 'Nome não informado'} — {item.get('endereco') or 'Endereço não informado'}" for item in maps_results]
-                idx = st.selectbox("Confirme a empresa no Google Maps", range(len(labels)), format_func=lambda x: labels[x], key=f"full_maps_match_{selected_id}")
-                selected_map = maps_results[idx]
-                st.write(f"**Telefone Maps:** {selected_map.get('telefone') or 'Não encontrado'} · **Site:** {selected_map.get('website') or 'Não encontrado'}")
-                st.write(f"**Endereço:** {selected_map.get('endereco') or 'Não encontrado'} · **Perfil:** {selected_map.get('maps_url') or 'Não encontrado'}")
-
-            if cnpj_candidates or maps_results:
-                if st.button("Confirmar resultado e salvar enriquecimento", type="primary", key=f"full_enrichment_apply_{selected_id}"):
-                    applied = []
-                    missing = []
-                    if selected_cnpj_candidate:
-                        try:
-                            with st.spinner("Consultando dados cadastrais e quadro societário na BrasilAPI..."):
-                                cnpj_result = lookup_cnpj(selected_cnpj_candidate.get("cnpj", ""))
-                            applied.extend(apply_cnpj_enrichment(selected_id, cnpj_result))
-                        except Exception as exc:
-                            missing.extend(["CNPJ", "situação cadastral", "quadro societário"])
-                            st.warning(f"Não foi possível validar o CNPJ na BrasilAPI: {exc}")
-                    else:
-                        missing.extend(["CNPJ", "situação cadastral", "quadro societário"])
-
-                    if selected_map:
-                        payload = {
-                            "telefone": selected_map.get("telefone"), "site": selected_map.get("website"),
-                            "perfil_google": selected_map.get("maps_url"), "endereco": selected_map.get("endereco"),
-                            "place_id": selected_map.get("place_id"), "avaliacao_google": selected_map.get("avaliacao"),
-                            "numero_avaliacoes": selected_map.get("total_avaliacoes"), "consultado_em": now_text(),
-                        }
-                        applied.extend(apply_google_place(selected_id, payload, provider="Google Maps via Playwright (captura pública)"))
-                        missing.extend([
-                            label for label, key in (
-                                ("telefone comercial", "telefone"), ("site", "site"), ("perfil Google", "perfil_google"),
-                                ("endereço comercial", "endereco"), ("avaliação Google", "avaliacao_google"),
-                                ("quantidade de avaliações", "numero_avaliacoes"),
-                            ) if payload.get(key) in (None, "")
-                        ])
-                    else:
-                        missing.extend(["telefone comercial", "site", "perfil Google", "endereço comercial", "avaliação Google"])
-
-                    missing = list(dict.fromkeys(missing))
-                    set_enrichment_pending(selected_id, missing)
+        with crm_tabs[2]:
+            with st.expander("Enriquecimento completo da empresa", expanded=True):
+                st.caption("O Playwright coleta páginas públicas; o Gemini analisa as evidências sem Search Grounding. Após sua confirmação, a BrasilAPI valida o CNPJ e retorna o QSA. O Google Maps atualiza os dados comerciais.")
+                if st.button("Pesquisar CNPJ com Gemini e atualizar dados do Maps", type="primary", key=f"full_enrichment_run_{selected_id}"):
                     for prefix in ("full_cnpj_candidates_", "full_maps_results_", "full_cnpj_error_", "full_maps_error_", "full_cnpj_match_", "full_maps_match_"):
                         st.session_state.pop(prefix + str(selected_id), None)
-                    st.success("Enriquecimento concluído. Campos atualizados: " + (", ".join(applied) if applied else "nenhum dado novo retornado."))
-                    if missing:
-                        st.warning("Ainda pendente para pesquisa manual: " + ", ".join(missing))
-                    st.rerun()
-
-            pending = st.session_state.get(f"full_enrichment_pending_{selected_id}")
-            if pending is None:
-                try:
-                    pending = json.loads(clean(selected.get("enrichment_pending_json", "[]")) or "[]")
-                except (TypeError, ValueError):
-                    pending = []
-            if pending:
-                st.warning("Informações pendentes: " + ", ".join(pending))
-            try:
-                dossier = json.loads(clean(selected.get("dados_complementares_json", "{}")) or "{}")
-            except (TypeError, ValueError):
-                dossier = {}
-            if dossier:
-                with st.expander("Dossiê complementar já salvo"):
-                    st.json(dossier)
-
-        with st.expander("Quadro societário e histórico de consultas"):
-            stored_qsa = selected.get("qsa_json", "[]")
-            try:
-                qsa_items = json.loads(stored_qsa or "[]")
-            except (TypeError, ValueError):
-                qsa_items = []
-            if qsa_items:
-                for partner in qsa_items:
-                    st.write(f"**{partner.get('nome','Nome não informado')}** — {partner.get('qualificacao','Qualificação não informada')}")
-            else:
-                st.info("Nenhum quadro societário consultado ainda.")
-            st.divider()
-            st.markdown("**Pesquisa de contatos profissionais dos sócios com Gemini**")
-            st.caption("Pesquisa apenas contatos profissionais publicados: telefone comercial, WhatsApp explicitamente divulgado, e-mail profissional e links públicos. Não tenta descobrir telefone pessoal privado.")
-            api_key = os.getenv("GEMINI_API_KEY", "").strip()
-            model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip()
-            if qsa_items and st.button("Encontrar contatos públicos dos sócios", key=f"gemini_partner_contacts_{selected_id}", disabled=not bool(api_key)):
-                people = [{"nome": x.get("nome"), "qualificacao": x.get("qualificacao")} for x in qsa_items]
-                prompt = (
-                    "Pesquise na web com Google Search contatos profissionais publicamente divulgados para os sócios "
-                    + json.dumps(people, ensure_ascii=False) + " da empresa " + clean(selected["empresa"])
-                    + ", CNPJ " + clean(selected.get("cnpj", "")) + ", cidade " + clean(selected["cidade"]) + ". "
-                    + "Procure telefone de trabalho, WhatsApp somente se a fonte publicar link wa.me/api.whatsapp.com "
-                    + "ou declarar explicitamente que atende por WhatsApp, e-mail profissional, site, LinkedIn, "
-                    + "Doctoralia, Instagram profissional, Linktree, Beacons e páginas de agendamento. "
-                    + "Não procure CPF, endereço residencial ou telefone pessoal privado. Não infira WhatsApp pelo número. "
-                    + "Retorne JSON válido: {\"contatos\":[{\"nome_socio\":\"\",\"qualificacao\":\"\",\"telefone_profissional\":\"\","
-                    + "\"whatsapp_status\":\"confirmado|não confirmado|não encontrado\",\"whatsapp_url\":\"\","
-                    + "\"email_profissional\":\"\",\"url_profissional\":\"\",\"tipo_url\":\"\",\"evidencia\":\"\","
-                    + "\"fonte_url\":\"\",\"confianca\":\"alta|media|baixa\"}],\"presenca_digital\":[{\"tipo\":\"\","
-                    + "\"url\":\"\",\"descricao\":\"\",\"fonte_url\":\"\"}],\"observacoes\":\"\"}. "
-                    + "Não invente dados; inclua fonte_url para cada contato."
-                )
-                try:
-                    with st.spinner("Coletando fontes públicas dos sócios e analisando com Gemini..."):
-                        queries = []
-                        for person in people:
-                            pname = clean(person.get("nome", ""))
-                            if pname:
-                                queries.append(f'"{pname}" "{clean(selected["cidade"])}" telefone contato profissional')
-                                queries.append(f'"{pname}" "{clean(selected["empresa"])}" WhatsApp email')
-                        evidence = []
-                        with MapsScraper(headless=True) as scraper:
-                            for query in queries[:8]:
-                                evidence.extend(scraper.search_web_evidence(query, max_pages=3, delay=0.6))
-                        prompt += " EVIDÊNCIAS PÚBLICAS COLETADAS: " + json.dumps(evidence, ensure_ascii=False)[:42000]
-                        contact_result = gemini_grounded_research(prompt, api_key, model)
-                        contact_result["_fontes"] = [{"title": x.get("title"), "url": x.get("url")} for x in evidence if x.get("url")]
-                    with db() as con:
-                        row = con.execute("SELECT gemini_research_json FROM leads WHERE id=?", (int(selected_id),)).fetchone()
-                        try:
-                            saved = json.loads(row["gemini_research_json"] or "{}")
-                        except (TypeError, ValueError):
-                            saved = {}
-                        saved["contatos_socios"] = contact_result
-                        con.execute("UPDATE leads SET gemini_research_json=?, atualizado_em=? WHERE id=?",
-                                    (json.dumps(saved, ensure_ascii=False), now_text(), int(selected_id)))
-                    st.session_state[f"gemini_partner_result_{selected_id}"] = contact_result
-                except Exception as exc:
-                    st.error(f"Pesquisa de contatos não concluída: {exc}")
-            contact_result = st.session_state.get(f"gemini_partner_result_{selected_id}", {})
-            if not contact_result:
-                try:
-                    saved_research = json.loads(clean(selected.get("gemini_research_json", "{}")) or "{}")
-                    contact_result = saved_research.get("contatos_socios", {})
-                except (TypeError, ValueError):
-                    contact_result = {}
-            if contact_result:
-                for contact in contact_result.get("contatos", []):
-                    st.markdown(f"**{contact.get('nome_socio') or 'Sócio'}** — {contact.get('qualificacao') or 'Qualificação não informada'}")
-                    st.write(f"Telefone profissional: {contact.get('telefone_profissional') or 'Não encontrado'} · WhatsApp: {contact.get('whatsapp_status') or 'não confirmado'}")
-                    st.write(f"E-mail: {contact.get('email_profissional') or 'Não encontrado'} · Link: {contact.get('url_profissional') or 'Não encontrado'}")
-                    if contact.get("fonte_url"):
-                        st.markdown(f"[Fonte do contato]({contact['fonte_url']})")
-                for source in contact_result.get("_fontes", [])[:10]:
-                    st.markdown(f"- [{source.get('title')}]({source.get('url')})")
-
-            st.caption(
-                f"Fonte CNPJ: {clean(selected.get('cnpj_source','')) or 'Não consultada'} · "
-                f"Última consulta: {clean(selected.get('cnpj_checked_at','')) or '—'}"
-            )
-            enrichment_history = get_enrichment_history(selected_id)
-            if enrichment_history:
-                st.markdown("**Histórico de enriquecimento**")
-                for history_item in enrichment_history:
+                    cnpj_candidates = []
+                    maps_results = []
                     try:
-                        applied_names = json.loads(history_item.get("applied_fields_json") or "[]")
+                        api_key = os.getenv("GEMINI_API_KEY", "").strip()
+                        model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip()
+                        with st.spinner("Coletando páginas públicas para análise do Gemini..."):
+                            with MapsScraper(headless=True) as scraper:
+                                evidence = scraper.search_web_evidence(
+                                    f'"{clean(selected["empresa"])}" "{clean(selected["cidade"])}" CNPJ',
+                                    max_pages=8,
+                                )
+                                evidence += scraper.search_web_evidence(
+                                    f'"{clean(selected["empresa"])}" "{clean(selected["cidade"])}" site telefone contato',
+                                    max_pages=5,
+                                )
+                        prompt = (
+                            "Analise as evidências públicas coletadas abaixo. Não faça pesquisa externa nem presuma fatos "
+                            "além do conteúdo fornecido. Identifique CNPJ somente quando o texto e a URL sustentarem "
+                            "a associação com a empresa informada. Identifique também presença digital pública. "
+                            "Empresa: " + clean(selected["empresa"]) + ". Cidade: " + clean(selected["cidade"]) + ". "
+                            "Retorne JSON: {\"cnpj_candidatos\":[{\"cnpj\":\"14 dígitos\",\"razao_social\":\"\","
+                            "\"nome_fantasia\":\"\",\"endereco\":\"\",\"evidencia\":\"\",\"fonte_url\":\"\","
+                            "\"confianca\":\"alta|media|baixa\"}],\"presenca_digital\":[{\"tipo\":\"site|linktree|beacons|"
+                            "doctoralia|instagram|facebook|linkedin|agendamento|diretorio|outro\",\"nome\":\"\","
+                            "\"url\":\"\",\"descricao\":\"\",\"fonte_url\":\"\"}]}. Não invente dados. "
+                            "EVIDÊNCIAS: " + json.dumps(evidence, ensure_ascii=False)[:42000]
+                        )
+                        with st.spinner("Gemini analisando evidências sem Search Grounding..."):
+                            gemini_result = gemini_grounded_research(prompt, api_key, model)
+                        gemini_result["_fontes"] = [{"title": x.get("title"), "url": x.get("url")} for x in evidence if x.get("url")]
+                        gemini_result["_grounded"] = bool(evidence)
+                        st.session_state[f"gemini_company_result_{selected_id}"] = gemini_result
+                        cnpj_candidates = []
+                        for item in gemini_result.get("cnpj_candidatos", []):
+                            number = re.sub(r"\D", "", str(item.get("cnpj", "")))
+                            if len(number) == 14:
+                                cnpj_candidates.append({
+                                    "cnpj": number, "cnpj_formatado": number,
+                                    "titulo": item.get("razao_social") or item.get("nome_fantasia") or "Candidato Gemini",
+                                    "trecho": item.get("evidencia") or "",
+                                    "url": item.get("fonte_url") or "",
+                                    "confianca": item.get("confianca") or "não informada",
+                                })
+                        if not evidence:
+                            st.session_state[f"full_cnpj_error_{selected_id}"] = "Não foi possível coletar páginas públicas para análise."
+                    except Exception as exc:
+                        st.session_state[f"full_cnpj_error_{selected_id}"] = str(exc)
+                    try:
+                        with st.spinner("Pesquisando dados comerciais no Google Maps..."):
+                            with MapsScraper(headless=True) as scraper:
+                                maps_results = scraper.search_business(clean(selected["empresa"]), clean(selected["cidade"]), max_results=5, delay=1.5)
+                    except Exception as exc:
+                        st.session_state[f"full_maps_error_{selected_id}"] = str(exc)
+                    existing_cnpj = clean(selected.get("cnpj", ""))
+                    if existing_cnpj and not any(re.sub(r"\D", "", item.get("cnpj", "")) == re.sub(r"\D", "", existing_cnpj) for item in cnpj_candidates):
+                        cnpj_candidates.insert(0, {"cnpj": existing_cnpj, "cnpj_formatado": existing_cnpj, "titulo": "CNPJ já cadastrado no CRM", "url": "", "trecho": "Número já existente no cadastro; confirme se pertence a esta empresa.", "fonte": "CRM"})
+                    st.session_state[f"full_cnpj_candidates_{selected_id}"] = cnpj_candidates
+                    st.session_state[f"full_maps_results_{selected_id}"] = maps_results
+                    if not cnpj_candidates and not st.session_state.get(f"full_cnpj_error_{selected_id}"):
+                        st.session_state[f"full_cnpj_error_{selected_id}"] = "O Google não retornou CNPJ identificável nos resultados."
+                    if not maps_results and not st.session_state.get(f"full_maps_error_{selected_id}"):
+                        st.session_state[f"full_maps_error_{selected_id}"] = "Nenhum resultado de empresa foi identificado no Google Maps."
+
+                cnpj_candidates = st.session_state.get(f"full_cnpj_candidates_{selected_id}", [])
+                maps_results = st.session_state.get(f"full_maps_results_{selected_id}", [])
+                if st.session_state.get(f"full_cnpj_error_{selected_id}"):
+                    st.warning("Pesquisa de CNPJ com Gemini: " + st.session_state[f"full_cnpj_error_{selected_id}"])
+                if st.session_state.get(f"full_maps_error_{selected_id}"):
+                    st.warning("Google Maps: " + st.session_state[f"full_maps_error_{selected_id}"])
+
+                selected_cnpj_candidate = None
+                if cnpj_candidates:
+                    cnpj_labels = [
+                        f"{item.get('cnpj_formatado') or item.get('cnpj')} — {item.get('titulo') or 'Resultado Google'}"
+                        for item in cnpj_candidates
+                    ]
+                    cnpj_idx = st.selectbox("Confirme o CNPJ identificado pelo Gemini", range(len(cnpj_labels)), format_func=lambda x: cnpj_labels[x], key=f"full_cnpj_match_{selected_id}")
+                    selected_cnpj_candidate = cnpj_candidates[cnpj_idx]
+                    st.caption(selected_cnpj_candidate.get("trecho") or "Evidência não disponível.")
+                    st.caption("Confiança indicada pelo Gemini: " + str(selected_cnpj_candidate.get("confianca", "não informada")))
+                    gemini_sources = st.session_state.get(f"gemini_company_result_{selected_id}", {}).get("_fontes", [])
+                    for source in gemini_sources[:10]:
+                        st.markdown(f"- [{source.get('title')}]({source.get('url')})")
+                    if selected_cnpj_candidate.get("url"):
+                        st.markdown(f"[Abrir resultado original do Google]({selected_cnpj_candidate['url']})")
+
+                if research := st.session_state.get(f"gemini_company_result_{selected_id}", {}):
+                    digital_links = research.get("presenca_digital", [])
+                    if digital_links:
+                        st.markdown("**Links e presença digital encontrados pelo Gemini**")
+                        for item in digital_links:
+                            label = f"{item.get('tipo') or 'link'} — {item.get('nome') or item.get('url') or 'Resultado'}"
+                            if item.get("url"):
+                                st.markdown(f"- [{label}]({item['url']})")
+                            if item.get("descricao"):
+                                st.caption(item["descricao"])
+                    for source in research.get("_fontes", [])[:12]:
+                        st.markdown(f"- [{source.get('title')}]({source.get('url')})")
+                    if research.get("_consultas_google"):
+                        st.caption("Pesquisas do Gemini: " + " · ".join(research["_consultas_google"][:8]))
+                    if research.get("_sugestoes_google_html"):
+                        st.markdown(research["_sugestoes_google_html"], unsafe_allow_html=True)
+
+                selected_map = None
+                if maps_results:
+                    labels = [f"{item.get('nome') or 'Nome não informado'} — {item.get('endereco') or 'Endereço não informado'}" for item in maps_results]
+                    idx = st.selectbox("Confirme a empresa no Google Maps", range(len(labels)), format_func=lambda x: labels[x], key=f"full_maps_match_{selected_id}")
+                    selected_map = maps_results[idx]
+                    st.write(f"**Telefone Maps:** {selected_map.get('telefone') or 'Não encontrado'} · **Site:** {selected_map.get('website') or 'Não encontrado'}")
+                    st.write(f"**Endereço:** {selected_map.get('endereco') or 'Não encontrado'} · **Perfil:** {selected_map.get('maps_url') or 'Não encontrado'}")
+
+                if cnpj_candidates or maps_results:
+                    if st.button("Confirmar resultado e salvar enriquecimento", type="primary", key=f"full_enrichment_apply_{selected_id}"):
+                        applied = []
+                        missing = []
+                        if selected_cnpj_candidate:
+                            try:
+                                with st.spinner("Consultando dados cadastrais e quadro societário na BrasilAPI..."):
+                                    cnpj_result = lookup_cnpj(selected_cnpj_candidate.get("cnpj", ""))
+                                applied.extend(apply_cnpj_enrichment(selected_id, cnpj_result))
+                            except Exception as exc:
+                                missing.extend(["CNPJ", "situação cadastral", "quadro societário"])
+                                st.warning(f"Não foi possível validar o CNPJ na BrasilAPI: {exc}")
+                        else:
+                            missing.extend(["CNPJ", "situação cadastral", "quadro societário"])
+
+                        if selected_map:
+                            payload = {
+                                "telefone": selected_map.get("telefone"), "site": selected_map.get("website"),
+                                "perfil_google": selected_map.get("maps_url"), "endereco": selected_map.get("endereco"),
+                                "place_id": selected_map.get("place_id"), "avaliacao_google": selected_map.get("avaliacao"),
+                                "numero_avaliacoes": selected_map.get("total_avaliacoes"), "consultado_em": now_text(),
+                            }
+                            applied.extend(apply_google_place(selected_id, payload, provider="Google Maps via Playwright (captura pública)"))
+                            missing.extend([
+                                label for label, key in (
+                                    ("telefone comercial", "telefone"), ("site", "site"), ("perfil Google", "perfil_google"),
+                                    ("endereço comercial", "endereco"), ("avaliação Google", "avaliacao_google"),
+                                    ("quantidade de avaliações", "numero_avaliacoes"),
+                                ) if payload.get(key) in (None, "")
+                            ])
+                        else:
+                            missing.extend(["telefone comercial", "site", "perfil Google", "endereço comercial", "avaliação Google"])
+
+                        missing = list(dict.fromkeys(missing))
+                        set_enrichment_pending(selected_id, missing)
+                        for prefix in ("full_cnpj_candidates_", "full_maps_results_", "full_cnpj_error_", "full_maps_error_", "full_cnpj_match_", "full_maps_match_"):
+                            st.session_state.pop(prefix + str(selected_id), None)
+                        st.success("Enriquecimento concluído. Campos atualizados: " + (", ".join(applied) if applied else "nenhum dado novo retornado."))
+                        if missing:
+                            st.warning("Ainda pendente para pesquisa manual: " + ", ".join(missing))
+                        st.rerun()
+
+                pending = st.session_state.get(f"full_enrichment_pending_{selected_id}")
+                if pending is None:
+                    try:
+                        pending = json.loads(clean(selected.get("enrichment_pending_json", "[]")) or "[]")
                     except (TypeError, ValueError):
-                        applied_names = []
-                    applied_text = ", ".join(applied_names) if applied_names else "Consulta registrada; nenhum campo vazio foi alterado"
-                    st.caption(
-                        f"{history_item.get('checked_at')} · {history_item.get('provider')} · "
-                        f"CNPJ {history_item.get('cnpj') or 'não informado'} · {applied_text}"
-                    )
+                        pending = []
+                if pending:
+                    st.warning("Informações pendentes: " + ", ".join(pending))
+                try:
+                    dossier = json.loads(clean(selected.get("dados_complementares_json", "{}")) or "{}")
+                except (TypeError, ValueError):
+                    dossier = {}
+                if dossier:
+                    with st.expander("Dossiê complementar já salvo"):
+                        st.json(dossier)
 
-        st.divider()
-        st.markdown("### Auditoria digital do site")
-        st.caption("Avaliação sob demanda. Com site cadastrado: capturas desktop/mobile, dados públicos da página e Gemini. Sem site cadastrado: avaliação preliminar restrita aos dados do CRM, sem pesquisa externa.")
-        audit_api_key = os.getenv("GEMINI_API_KEY", "").strip()
-        audit_model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip()
-        site_value = clean(selected["site"])
-        if site_value:
-            st.write(f"**Site cadastrado:** {site_value}")
-            if st.button("Executar auditoria digital", type="primary", key=f"run_site_audit_{selected_id}", disabled=not bool(audit_api_key)):
-                if not audit_api_key:
-                    st.error("Configure GEMINI_API_KEY no arquivo .env.")
+            with st.expander("Quadro societário e histórico de consultas"):
+                stored_qsa = selected.get("qsa_json", "[]")
+                try:
+                    qsa_items = json.loads(stored_qsa or "[]")
+                except (TypeError, ValueError):
+                    qsa_items = []
+                if qsa_items:
+                    for partner in qsa_items:
+                        st.write(f"**{partner.get('nome','Nome não informado')}** — {partner.get('qualificacao','Qualificação não informada')}")
                 else:
+                    st.info("Nenhum quadro societário consultado ainda.")
+                st.divider()
+                st.markdown("**Pesquisa de contatos profissionais dos sócios com Gemini**")
+                st.caption("Pesquisa apenas contatos profissionais publicados: telefone comercial, WhatsApp explicitamente divulgado, e-mail profissional e links públicos. Não tenta descobrir telefone pessoal privado.")
+                api_key = os.getenv("GEMINI_API_KEY", "").strip()
+                model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip()
+                if qsa_items and st.button("Encontrar contatos públicos dos sócios", key=f"gemini_partner_contacts_{selected_id}", disabled=not bool(api_key)):
+                    people = [{"nome": x.get("nome"), "qualificacao": x.get("qualificacao")} for x in qsa_items]
+                    prompt = (
+                        "Pesquise na web com Google Search contatos profissionais publicamente divulgados para os sócios "
+                        + json.dumps(people, ensure_ascii=False) + " da empresa " + clean(selected["empresa"])
+                        + ", CNPJ " + clean(selected.get("cnpj", "")) + ", cidade " + clean(selected["cidade"]) + ". "
+                        + "Procure telefone de trabalho, WhatsApp somente se a fonte publicar link wa.me/api.whatsapp.com "
+                        + "ou declarar explicitamente que atende por WhatsApp, e-mail profissional, site, LinkedIn, "
+                        + "Doctoralia, Instagram profissional, Linktree, Beacons e páginas de agendamento. "
+                        + "Não procure CPF, endereço residencial ou telefone pessoal privado. Não infira WhatsApp pelo número. "
+                        + "Retorne JSON válido: {\"contatos\":[{\"nome_socio\":\"\",\"qualificacao\":\"\",\"telefone_profissional\":\"\","
+                        + "\"whatsapp_status\":\"confirmado|não confirmado|não encontrado\",\"whatsapp_url\":\"\","
+                        + "\"email_profissional\":\"\",\"url_profissional\":\"\",\"tipo_url\":\"\",\"evidencia\":\"\","
+                        + "\"fonte_url\":\"\",\"confianca\":\"alta|media|baixa\"}],\"presenca_digital\":[{\"tipo\":\"\","
+                        + "\"url\":\"\",\"descricao\":\"\",\"fonte_url\":\"\"}],\"observacoes\":\"\"}. "
+                        + "Não invente dados; inclua fonte_url para cada contato."
+                    )
                     try:
-                        with st.spinner("Acessando o site, capturando desktop e mobile e solicitando a avaliação ao Gemini..."):
-                            audit = run_site_audit(DB_PATH, selected.to_dict(), audit_api_key, audit_model, OUTPUT_DIR)
-                        st.success("Auditoria concluída e salva no histórico desta empresa.")
-                        st.session_state[f"site_audit_latest_{selected_id}"] = audit
+                        with st.spinner("Coletando fontes públicas dos sócios e analisando com Gemini..."):
+                            queries = []
+                            for person in people:
+                                pname = clean(person.get("nome", ""))
+                                if pname:
+                                    queries.append(f'"{pname}" "{clean(selected["cidade"])}" telefone contato profissional')
+                                    queries.append(f'"{pname}" "{clean(selected["empresa"])}" WhatsApp email')
+                            evidence = []
+                            with MapsScraper(headless=True) as scraper:
+                                for query in queries[:8]:
+                                    evidence.extend(scraper.search_web_evidence(query, max_pages=3, delay=0.6))
+                            prompt += " EVIDÊNCIAS PÚBLICAS COLETADAS: " + json.dumps(evidence, ensure_ascii=False)[:42000]
+                            contact_result = gemini_grounded_research(prompt, api_key, model)
+                            contact_result["_fontes"] = [{"title": x.get("title"), "url": x.get("url")} for x in evidence if x.get("url")]
+                        with db() as con:
+                            row = con.execute("SELECT gemini_research_json FROM leads WHERE id=?", (int(selected_id),)).fetchone()
+                            try:
+                                saved = json.loads(row["gemini_research_json"] or "{}")
+                            except (TypeError, ValueError):
+                                saved = {}
+                            saved["contatos_socios"] = contact_result
+                            con.execute("UPDATE leads SET gemini_research_json=?, atualizado_em=? WHERE id=?",
+                                        (json.dumps(saved, ensure_ascii=False), now_text(), int(selected_id)))
+                        st.session_state[f"gemini_partner_result_{selected_id}"] = contact_result
+                    except Exception as exc:
+                        st.error(f"Pesquisa de contatos não concluída: {exc}")
+                contact_result = st.session_state.get(f"gemini_partner_result_{selected_id}", {})
+                if not contact_result:
+                    try:
+                        saved_research = json.loads(clean(selected.get("gemini_research_json", "{}")) or "{}")
+                        contact_result = saved_research.get("contatos_socios", {})
+                    except (TypeError, ValueError):
+                        contact_result = {}
+                if contact_result:
+                    for contact in contact_result.get("contatos", []):
+                        st.markdown(f"**{contact.get('nome_socio') or 'Sócio'}** — {contact.get('qualificacao') or 'Qualificação não informada'}")
+                        st.write(f"Telefone profissional: {contact.get('telefone_profissional') or 'Não encontrado'} · WhatsApp: {contact.get('whatsapp_status') or 'não confirmado'}")
+                        st.write(f"E-mail: {contact.get('email_profissional') or 'Não encontrado'} · Link: {contact.get('url_profissional') or 'Não encontrado'}")
+                        if contact.get("fonte_url"):
+                            st.markdown(f"[Fonte do contato]({contact['fonte_url']})")
+                    for source in contact_result.get("_fontes", [])[:10]:
+                        st.markdown(f"- [{source.get('title')}]({source.get('url')})")
+
+                st.caption(
+                    f"Fonte CNPJ: {clean(selected.get('cnpj_source','')) or 'Não consultada'} · "
+                    f"Última consulta: {clean(selected.get('cnpj_checked_at','')) or '—'}"
+                )
+                enrichment_history = get_enrichment_history(selected_id)
+                if enrichment_history:
+                    st.markdown("**Histórico de enriquecimento**")
+                    for history_item in enrichment_history:
+                        try:
+                            applied_names = json.loads(history_item.get("applied_fields_json") or "[]")
+                        except (TypeError, ValueError):
+                            applied_names = []
+                        applied_text = ", ".join(applied_names) if applied_names else "Consulta registrada; nenhum campo vazio foi alterado"
+                        st.caption(
+                            f"{history_item.get('checked_at')} · {history_item.get('provider')} · "
+                            f"CNPJ {history_item.get('cnpj') or 'não informado'} · {applied_text}"
+                        )
+
+            st.divider()
+
+        with crm_tabs[3]:
+            st.markdown("### Auditoria digital do site")
+            st.caption("Avaliação sob demanda. Com site cadastrado: capturas desktop/mobile, dados públicos da página e Gemini. Sem site cadastrado: avaliação preliminar restrita aos dados do CRM, sem pesquisa externa.")
+            audit_api_key = os.getenv("GEMINI_API_KEY", "").strip()
+            audit_model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip()
+            site_value = clean(selected["site"])
+            if site_value:
+                st.write(f"**Site cadastrado:** {site_value}")
+                if st.button("Executar auditoria digital", type="primary", key=f"run_site_audit_{selected_id}", disabled=not bool(audit_api_key)):
+                    if not audit_api_key:
+                        st.error("Configure GEMINI_API_KEY no arquivo .env.")
+                    else:
+                        try:
+                            with st.spinner("Acessando o site, capturando desktop e mobile e solicitando a avaliação ao Gemini..."):
+                                audit = run_site_audit(DB_PATH, selected.to_dict(), audit_api_key, audit_model, OUTPUT_DIR)
+                            st.success("Auditoria concluída e salva no histórico desta empresa.")
+                            st.session_state[f"site_audit_latest_{selected_id}"] = audit
+                            st.rerun()
+                        except Exception as exc:
+                            st.error(f"Não foi possível concluir a auditoria: {exc}")
+                elif not audit_api_key:
+                    st.warning("Configure GEMINI_API_KEY no .env para habilitar a auditoria.")
+            else:
+                st.warning("Esta empresa não possui site cadastrado. A ausência de site no cadastro não prova que ela não tenha um.")
+                if st.button("Avaliar presença cadastrada", key=f"run_presence_audit_{selected_id}", disabled=not bool(audit_api_key)):
+                    try:
+                        with st.spinner("Analisando os dados de presença já cadastrados no CRM..."):
+                            run_presence_audit(DB_PATH, selected.to_dict(), audit_api_key, audit_model)
+                        st.success("Avaliação preliminar salva. Ela usa somente os dados cadastrados; não é uma pesquisa externa.")
                         st.rerun()
                     except Exception as exc:
-                        st.error(f"Não foi possível concluir a auditoria: {exc}")
-            elif not audit_api_key:
-                st.warning("Configure GEMINI_API_KEY no .env para habilitar a auditoria.")
-        else:
-            st.warning("Esta empresa não possui site cadastrado. A ausência de site no cadastro não prova que ela não tenha um.")
-            if st.button("Avaliar presença cadastrada", key=f"run_presence_audit_{selected_id}", disabled=not bool(audit_api_key)):
-                try:
-                    with st.spinner("Analisando os dados de presença já cadastrados no CRM..."):
-                        run_presence_audit(DB_PATH, selected.to_dict(), audit_api_key, audit_model)
-                    st.success("Avaliação preliminar salva. Ela usa somente os dados cadastrados; não é uma pesquisa externa.")
-                    st.rerun()
-                except Exception as exc:
-                    st.error(f"Não foi possível concluir a avaliação: {exc}")
-            if not audit_api_key:
-                st.warning("Configure GEMINI_API_KEY no .env para habilitar a avaliação.")
-        audits = get_site_audits(DB_PATH, selected_id)
-        if audits:
-            st.markdown("**Histórico de auditorias**")
-            audit_options = {f"{item['audited_at']} — {item['site_url']}": item for item in audits}
-            chosen_audit_label = st.selectbox("Versão da auditoria", list(audit_options), key=f"audit_version_{selected_id}")
-            chosen_audit = audit_options[chosen_audit_label]
-            audit_result = chosen_audit["result"]
-            if chosen_audit["desktop_screenshot"] and Path(chosen_audit["desktop_screenshot"]).exists():
-                left, right = st.columns(2)
-                with left:
-                    st.image(chosen_audit["desktop_screenshot"], caption="Captura desktop", width="stretch")
-                with right:
-                    if chosen_audit["mobile_screenshot"] and Path(chosen_audit["mobile_screenshot"]).exists():
-                        st.image(chosen_audit["mobile_screenshot"], caption="Captura mobile", width="stretch")
-            elif not chosen_audit["site_url"]:
-                st.info("Avaliação preliminar baseada apenas nos dados cadastrados no CRM. Não houve auditoria visual nem consulta externa.")
-            is_preliminary = not bool(chosen_audit["site_url"])
-            st.markdown("**Resumo**")
-            st.write(audit_result.get("resumo", "Sem resumo retornado."))
-            if is_preliminary:
-                source_data = chosen_audit["page_data"]
-                rating = source_data.get("avaliacao_google")
-                review_count = source_data.get("numero_avaliacoes")
-                if rating not in (None, "") or review_count not in (None, ""):
-                    metric_parts = []
-                    if rating not in (None, ""):
-                        metric_parts.append(f"Nota informada no CRM: {rating}")
-                    if review_count not in (None, ""):
-                        try:
-                            metric_parts.append(f"Avaliações informadas no CRM: {int(float(review_count)):,}".replace(",", "."))
-                        except (TypeError, ValueError):
-                            metric_parts.append(f"Avaliações informadas no CRM: {review_count}")
-                    st.info(" · ".join(metric_parts))
-            st.markdown("**Pontos fortes**")
-            strengths = audit_result.get("pontos_fortes", [])
-            if strengths:
-                for item in strengths:
-                    st.write(f"• {item}")
-            else:
-                st.info("Nenhum ponto forte pôde ser confirmado com os dados disponíveis.")
-            if is_preliminary:
-                st.markdown("**Lacunas do cadastro (não são falhas confirmadas da empresa)**")
-                gaps = audit_result.get("lacunas_cadastrais", [])
-                if gaps:
-                    for item in gaps:
+                        st.error(f"Não foi possível concluir a avaliação: {exc}")
+                if not audit_api_key:
+                    st.warning("Configure GEMINI_API_KEY no .env para habilitar a avaliação.")
+            audits = get_site_audits(DB_PATH, selected_id)
+            if audits:
+                st.markdown("**Histórico de auditorias**")
+                audit_options = {f"{item['audited_at']} — {item['site_url']}": item for item in audits}
+                chosen_audit_label = st.selectbox("Versão da auditoria", list(audit_options), key=f"audit_version_{selected_id}")
+                chosen_audit = audit_options[chosen_audit_label]
+                audit_result = chosen_audit["result"]
+                if chosen_audit["desktop_screenshot"] and Path(chosen_audit["desktop_screenshot"]).exists():
+                    left, right = st.columns(2)
+                    with left:
+                        st.image(chosen_audit["desktop_screenshot"], caption="Captura desktop", width="stretch")
+                    with right:
+                        if chosen_audit["mobile_screenshot"] and Path(chosen_audit["mobile_screenshot"]).exists():
+                            st.image(chosen_audit["mobile_screenshot"], caption="Captura mobile", width="stretch")
+                elif not chosen_audit["site_url"]:
+                    st.info("Avaliação preliminar baseada apenas nos dados cadastrados no CRM. Não houve auditoria visual nem consulta externa.")
+                is_preliminary = not bool(chosen_audit["site_url"])
+                st.markdown("**Resumo**")
+                st.write(audit_result.get("resumo", "Sem resumo retornado."))
+                if is_preliminary:
+                    source_data = chosen_audit["page_data"]
+                    rating = source_data.get("avaliacao_google")
+                    review_count = source_data.get("numero_avaliacoes")
+                    if rating not in (None, "") or review_count not in (None, ""):
+                        metric_parts = []
+                        if rating not in (None, ""):
+                            metric_parts.append(f"Nota informada no CRM: {rating}")
+                        if review_count not in (None, ""):
+                            try:
+                                metric_parts.append(f"Avaliações informadas no CRM: {int(float(review_count)):,}".replace(",", "."))
+                            except (TypeError, ValueError):
+                                metric_parts.append(f"Avaliações informadas no CRM: {review_count}")
+                        st.info(" · ".join(metric_parts))
+                st.markdown("**Pontos fortes**")
+                strengths = audit_result.get("pontos_fortes", [])
+                if strengths:
+                    for item in strengths:
                         st.write(f"• {item}")
                 else:
-                    st.info("Nenhuma lacuna cadastral específica foi retornada.")
-            else:
-                st.markdown("**Problemas observados e evidências**")
-                problems = audit_result.get("problemas_observados", [])
-                if problems:
-                    for item in problems:
-                        if isinstance(item, dict):
-                            st.write(f"**{item.get('problema','Problema')}** — {item.get('evidencia','Evidência não informada')}")
-                            if item.get("impacto_comercial"):
-                                st.caption(item["impacto_comercial"])
-                        else:
-                            st.write(f"• {item}")
-                else:
-                    st.info("Nenhum problema específico foi apontado pelo modelo.")
-            scores = audit_result.get("avaliacao", {})
-            if isinstance(scores, dict) and scores:
-                st.markdown("**Avaliação por critério (0 a 5)**")
-                score_labels = {
-                    "qualidade_cadastral": "Qualidade cadastral",
-                    "reputacao_informada": "Reputação informada",
-                    "completude_contato": "Completude do contato",
-                    "potencial_de_prospeccao": "Potencial de prospecção",
-                }
-                score_keys = [key for key in score_labels if key in scores]
-                score_cols = st.columns(len(score_keys)) if score_keys else []
-                for col, key in zip(score_cols, score_keys):
-                    value = scores.get(key)
-                    display_value = f"{float(value):.1f}/5" if isinstance(value, (int, float)) else "Não avaliado"
-                    col.metric(score_labels[key], display_value)
-            st.markdown("**Oportunidades**")
-            for item in audit_result.get("oportunidades", []):
-                st.write(f"• {item}")
-            st.markdown("**Serviços ABMSOL sugeridos**")
-            services = audit_result.get("servicos_abmsol_sugeridos", [])
-            if services:
-                for item in services:
-                    st.write(f"• {item}")
-            else:
-                st.info("Os dados disponíveis não sustentam uma recomendação específica de serviço.")
-            st.markdown("**Abordagem comercial sugerida**")
-            st.write(audit_result.get("abordagem_comercial", ""))
-            unverified = audit_result.get("dados_nao_verificados", [])
-            if unverified:
-                st.markdown("**O que não foi possível verificar**")
-                for item in unverified:
-                    st.write(f"• {item}")
-            with st.expander("Dados cadastrados / dados técnicos"):
+                    st.info("Nenhum ponto forte pôde ser confirmado com os dados disponíveis.")
                 if is_preliminary:
-                    technical_lines = []
-                    for field_name, field_value in chosen_audit["page_data"].items():
-                        label = field_name.replace("_", " ").title()
-                        if field_name == "numero_avaliacoes" and field_value not in (None, ""):
-                            try:
-                                display_value = f"{int(float(field_value)):,}".replace(",", ".")
-                            except (TypeError, ValueError):
-                                display_value = str(field_value)
-                        else:
-                            display_value = "Não informado no CRM" if field_value in (None, "") else str(field_value)
-                        technical_lines.append(f"{label}: {display_value}")
-                    st.text("\n".join(technical_lines))
+                    st.markdown("**Lacunas do cadastro (não são falhas confirmadas da empresa)**")
+                    gaps = audit_result.get("lacunas_cadastrais", [])
+                    if gaps:
+                        for item in gaps:
+                            st.write(f"• {item}")
+                    else:
+                        st.info("Nenhuma lacuna cadastral específica foi retornada.")
                 else:
-                    st.json(chosen_audit["page_data"])
-            if chosen_audit["http_status"] is None:
-                st.caption(f"Avaliação cadastral · sem requisição HTTP · Modelo {chosen_audit['model']} · {chosen_audit['audited_at']}")
+                    st.markdown("**Problemas observados e evidências**")
+                    problems = audit_result.get("problemas_observados", [])
+                    if problems:
+                        for item in problems:
+                            if isinstance(item, dict):
+                                st.write(f"**{item.get('problema','Problema')}** — {item.get('evidencia','Evidência não informada')}")
+                                if item.get("impacto_comercial"):
+                                    st.caption(item["impacto_comercial"])
+                            else:
+                                st.write(f"• {item}")
+                    else:
+                        st.info("Nenhum problema específico foi apontado pelo modelo.")
+                scores = audit_result.get("avaliacao", {})
+                if isinstance(scores, dict) and scores:
+                    st.markdown("**Avaliação por critério (0 a 5)**")
+                    score_labels = {
+                        "qualidade_cadastral": "Qualidade cadastral",
+                        "reputacao_informada": "Reputação informada",
+                        "completude_contato": "Completude do contato",
+                        "potencial_de_prospeccao": "Potencial de prospecção",
+                    }
+                    score_keys = [key for key in score_labels if key in scores]
+                    score_cols = st.columns(len(score_keys)) if score_keys else []
+                    for col, key in zip(score_cols, score_keys):
+                        value = scores.get(key)
+                        display_value = f"{float(value):.1f}/5" if isinstance(value, (int, float)) else "Não avaliado"
+                        col.metric(score_labels[key], display_value)
+                st.markdown("**Oportunidades**")
+                for item in audit_result.get("oportunidades", []):
+                    st.write(f"• {item}")
+                st.markdown("**Serviços ABMSOL sugeridos**")
+                services = audit_result.get("servicos_abmsol_sugeridos", [])
+                if services:
+                    for item in services:
+                        st.write(f"• {item}")
+                else:
+                    st.info("Os dados disponíveis não sustentam uma recomendação específica de serviço.")
+                st.markdown("**Abordagem comercial sugerida**")
+                st.write(audit_result.get("abordagem_comercial", ""))
+                unverified = audit_result.get("dados_nao_verificados", [])
+                if unverified:
+                    st.markdown("**O que não foi possível verificar**")
+                    for item in unverified:
+                        st.write(f"• {item}")
+                with st.expander("Dados cadastrados / dados técnicos"):
+                    if is_preliminary:
+                        technical_lines = []
+                        for field_name, field_value in chosen_audit["page_data"].items():
+                            label = field_name.replace("_", " ").title()
+                            if field_name == "numero_avaliacoes" and field_value not in (None, ""):
+                                try:
+                                    display_value = f"{int(float(field_value)):,}".replace(",", ".")
+                                except (TypeError, ValueError):
+                                    display_value = str(field_value)
+                            else:
+                                display_value = "Não informado no CRM" if field_value in (None, "") else str(field_value)
+                            technical_lines.append(f"{label}: {display_value}")
+                        st.text("\n".join(technical_lines))
+                    else:
+                        st.json(chosen_audit["page_data"])
+                if chosen_audit["http_status"] is None:
+                    st.caption(f"Avaliação cadastral · sem requisição HTTP · Modelo {chosen_audit['model']} · {chosen_audit['audited_at']}")
+                else:
+                    st.caption(f"HTTP {chosen_audit['http_status']} · Modelo {chosen_audit['model']} · {chosen_audit['audited_at']}")
             else:
-                st.caption(f"HTTP {chosen_audit['http_status']} · Modelo {chosen_audit['model']} · {chosen_audit['audited_at']}")
-        else:
-            st.info("Ainda não existe auditoria digital para esta empresa.")
+                st.info("Ainda não existe auditoria digital para esta empresa.")
+
 
 with tabs[2]:
     st.subheader("Capturar novas empresas")
