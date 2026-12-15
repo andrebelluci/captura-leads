@@ -19,7 +19,7 @@ from src.exporter import dedupe_leads, export_leads
 from src.models import SearchConfig
 from gemini_worker import build_queue, get_queue_status, start_worker, pause_worker, retry_failed, retry_one, retry_selected, get_recent_jobs, get_failed_jobs
 from site_audit import run_site_audit, run_presence_audit, get_site_audits
-from src.enrichment import lookup_cnpj
+from src.enrichment import lookup_cnpj, gemini_grounded_research
 from src.maps_scraper import MapsScraper
 from urllib.parse import quote_plus
 
@@ -640,16 +640,40 @@ with tabs[1]:
 
         st.divider()
         with st.expander("Enriquecimento completo da empresa", expanded=True):
-            st.caption("Pesquisa o CNPJ no Google, permite confirmar o resultado e então consulta a BrasilAPI (incluindo QSA). Também pesquisa o Google Maps para atualizar os dados comerciais.")
-            if st.button("Pesquisar CNPJ e atualizar dados no Google", type="primary", key=f"full_enrichment_run_{selected_id}"):
+            st.caption("Gemini pesquisa o CNPJ na web com fontes verificáveis. Após sua confirmação, a BrasilAPI retorna cadastro e QSA. O Google Maps continua atualizando os dados comerciais.")
+            if st.button("Pesquisar CNPJ com Gemini e atualizar dados do Maps", type="primary", key=f"full_enrichment_run_{selected_id}"):
                 for prefix in ("full_cnpj_candidates_", "full_maps_results_", "full_cnpj_error_", "full_maps_error_", "full_cnpj_match_", "full_maps_match_"):
                     st.session_state.pop(prefix + str(selected_id), None)
                 cnpj_candidates = []
                 maps_results = []
                 try:
-                    with st.spinner("Pesquisando CNPJ no Google..."):
-                        with MapsScraper(headless=True) as scraper:
-                            cnpj_candidates = scraper.search_cnpj_google(clean(selected["empresa"]), clean(selected["cidade"]), max_results=8)
+                    api_key = os.getenv("GEMINI_API_KEY", "").strip()
+                    model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip()
+                    prompt = (
+                        "Pesquise na web com Google Search a empresa brasileira "
+                        + clean(selected["empresa"]) + " em " + clean(selected["cidade"])
+                        + ". Identifique o CNPJ somente se houver fonte pública que associe claramente "
+                        + "o número a esta empresa. Retorne JSON: {\"cnpj_candidatos\":[{\"cnpj\":\"14 dígitos\","
+                        + "\"razao_social\":\"\",\"nome_fantasia\":\"\",\"endereco\":\"\",\"evidencia\":\"\","
+                        + "\"fonte_url\":\"\",\"confianca\":\"alta|media|baixa\"}]}. "
+                        + "Não invente dados nem confunda homônimos."
+                    )
+                    with st.spinner("Gemini pesquisando o CNPJ em fontes públicas..."):
+                        gemini_result = gemini_grounded_research(prompt, api_key, model)
+                    st.session_state[f"gemini_company_result_{selected_id}"] = gemini_result
+                    cnpj_candidates = []
+                    for item in gemini_result.get("cnpj_candidatos", []):
+                        number = re.sub(r"\D", "", str(item.get("cnpj", "")))
+                        if len(number) == 14:
+                            cnpj_candidates.append({
+                                "cnpj": number, "cnpj_formatado": number,
+                                "titulo": item.get("razao_social") or item.get("nome_fantasia") or "Candidato Gemini",
+                                "trecho": item.get("evidencia") or "",
+                                "url": item.get("fonte_url") or "",
+                                "confianca": item.get("confianca") or "não informada",
+                            })
+                    if not gemini_result.get("_grounded"):
+                        st.session_state[f"full_cnpj_error_{selected_id}"] = "Gemini não retornou fontes verificáveis."
                 except Exception as exc:
                     st.session_state[f"full_cnpj_error_{selected_id}"] = str(exc)
                 try:
@@ -671,7 +695,7 @@ with tabs[1]:
             cnpj_candidates = st.session_state.get(f"full_cnpj_candidates_{selected_id}", [])
             maps_results = st.session_state.get(f"full_maps_results_{selected_id}", [])
             if st.session_state.get(f"full_cnpj_error_{selected_id}"):
-                st.warning("Pesquisa de CNPJ: " + st.session_state[f"full_cnpj_error_{selected_id}"])
+                st.warning("Pesquisa de CNPJ com Gemini: " + st.session_state[f"full_cnpj_error_{selected_id}"])
             if st.session_state.get(f"full_maps_error_{selected_id}"):
                 st.warning("Google Maps: " + st.session_state[f"full_maps_error_{selected_id}"])
 
@@ -683,7 +707,11 @@ with tabs[1]:
                 ]
                 cnpj_idx = st.selectbox("Confirme o CNPJ encontrado no Google", range(len(cnpj_labels)), format_func=lambda x: cnpj_labels[x], key=f"full_cnpj_match_{selected_id}")
                 selected_cnpj_candidate = cnpj_candidates[cnpj_idx]
-                st.caption(selected_cnpj_candidate.get("trecho") or "Trecho não disponível.")
+                st.caption(selected_cnpj_candidate.get("trecho") or "Evidência não disponível.")
+                st.caption("Confiança indicada pelo Gemini: " + str(selected_cnpj_candidate.get("confianca", "não informada")))
+                gemini_sources = st.session_state.get(f"gemini_company_result_{selected_id}", {}).get("_fontes", [])
+                for source in gemini_sources[:10]:
+                    st.markdown(f"- [{source.get('title')}]({source.get('url')})")
                 if selected_cnpj_candidate.get("url"):
                     st.markdown(f"[Abrir resultado original do Google]({selected_cnpj_candidate['url']})")
 
