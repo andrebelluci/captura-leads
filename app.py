@@ -852,6 +852,12 @@ with tabs[1]:
                 except Exception as exc:
                     st.error(f"Pesquisa de contatos não concluída: {exc}")
             contact_result = st.session_state.get(f"gemini_partner_result_{selected_id}", {})
+            if not contact_result:
+                try:
+                    saved_research = json.loads(clean(selected.get("gemini_research_json", "{}")) or "{}")
+                    contact_result = saved_research.get("contatos_socios", {})
+                except (TypeError, ValueError):
+                    contact_result = {}
             if contact_result:
                 for contact in contact_result.get("contatos", []):
                     st.markdown(f"**{contact.get('nome_socio') or 'Sócio'}** — {contact.get('qualificacao') or 'Qualificação não informada'}")
