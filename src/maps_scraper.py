@@ -148,6 +148,40 @@ class MapsScraper:
             time.sleep(delay)
         return results
 
+    def search_web_evidence(self, query: str, *, max_pages: int = 8, delay: float = 1.0) -> list[dict[str, str]]:
+        """Coleta trechos públicos do Google e texto de páginas externas para análise posterior."""
+        if self._page is None:
+            raise RuntimeError("Use MapsScraper como context manager.")
+        if not str(query or "").strip():
+            raise ValueError("Informe o que deve ser pesquisado.")
+        search_url = "https://www.google.com/search?q=" + urllib.parse.quote_plus(query.strip())
+        self._page.goto(search_url, wait_until="domcontentloaded", timeout=90_000)
+        self._dismiss_consent()
+        self._page.wait_for_timeout(1500)
+        evidence: list[dict[str, str]] = []
+        body = self._page.locator("body").inner_text(timeout=10_000)
+        evidence.append({"title": "Trechos dos resultados do Google", "url": search_url, "text": body[:12000]})
+        links = []
+        for anchor in self._page.locator("a").all():
+            try:
+                href = anchor.get_attribute("href") or ""
+                title = (anchor.inner_text(timeout=500) or "").strip()
+                if href.startswith("http") and "google." not in href and title and href not in [x["url"] for x in links]:
+                    links.append({"title": title[:200], "url": href})
+            except Exception:
+                continue
+        for item in links[:max_pages]:
+            try:
+                self._page.goto(item["url"], wait_until="domcontentloaded", timeout=25000)
+                self._page.wait_for_timeout(700)
+                text = self._page.locator("body").inner_text(timeout=8000)
+                if text.strip():
+                    evidence.append({"title": item["title"], "url": self._page.url, "text": text[:9000]})
+            except Exception:
+                evidence.append({"title": item["title"], "url": item["url"], "text": "Não foi possível ler o conteúdo desta página."})
+            time.sleep(delay)
+        return evidence
+
     def search_cnpj_google(self, name: str, city: str, *, max_results: int = 8) -> list[dict[str, Any]]:
         """Pesquisa o CNPJ no Google e também abre páginas de resultados para localizar o número."""
         if self._page is None:
