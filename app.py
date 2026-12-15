@@ -642,7 +642,7 @@ with tabs[1]:
         with st.expander("Enriquecimento completo da empresa", expanded=True):
             st.caption("Pesquisa o CNPJ no Google, permite confirmar o resultado e então consulta a BrasilAPI (incluindo QSA). Também pesquisa o Google Maps para atualizar os dados comerciais.")
             if st.button("Pesquisar CNPJ e atualizar dados no Google", type="primary", key=f"full_enrichment_run_{selected_id}"):
-                for prefix in ("full_cnpj_candidates_", "full_maps_results_", "full_cnpj_error_", "full_maps_error_"):
+                for prefix in ("full_cnpj_candidates_", "full_maps_results_", "full_cnpj_error_", "full_maps_error_", "full_cnpj_match_", "full_maps_match_"):
                     st.session_state.pop(prefix + str(selected_id), None)
                 try:
                     with st.spinner("Pesquisando CNPJ no Google e empresa no Maps..."):
