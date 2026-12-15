@@ -558,14 +558,19 @@ with tabs[1]:
     with db() as con:
         cities = [r["cidade"] for r in con.execute("SELECT DISTINCT cidade FROM leads WHERE cidade<>'' ORDER BY cidade")]
         segments = [r["segmento"] for r in con.execute("SELECT DISTINCT segmento FROM leads WHERE segmento<>'' ORDER BY segmento")]
-    f1, f2, f3 = st.columns(3)
+    f1, f2, f3, f4 = st.columns(4)
     search = f1.text_input("Buscar empresa, telefone ou site")
     city_filter = f2.selectbox("Cidade", ["Todas"] + cities)
     segment_filter = f3.selectbox("Segmento", ["Todos"] + segments)
-    status_filter = st.selectbox("Status comercial", ["Todos", "Novo", "Pesquisar", "Qualificado", "Contato iniciado",
+    status_filter = f4.selectbox("Status comercial", ["Todos", "Novo", "Pesquisar", "Qualificado", "Contato iniciado",
                                                       "Aguardando resposta", "Reunião", "Proposta", "Cliente",
                                                       "Não contatar", "Descartado"])
+    opportunity_filter = st.selectbox("Oportunidade digital", ["Todas", "Sem site cadastrado", "Com site cadastrado"])
     leads_df = get_leads(search, city_filter, segment_filter, status_filter)
+    if opportunity_filter == "Sem site cadastrado":
+        leads_df = leads_df[leads_df["site"].fillna("").astype(str).str.strip() == ""]
+    elif opportunity_filter == "Com site cadastrado":
+        leads_df = leads_df[leads_df["site"].fillna("").astype(str).str.strip() != ""]
     st.caption(f"{len(leads_df)} empresas encontradas")
     if not leads_df.empty:
         display_cols = ["id", "empresa", "cnpj", "cidade", "segmento", "telefone", "site", "avaliacao_google",
@@ -585,7 +590,10 @@ with tabs[1]:
                 saved_gemini = {}
             saved_contacts = saved_gemini.get("contatos_socios", {})
             contact_items = saved_contacts.get("contatos", []) if isinstance(saved_contacts, dict) else []
-            qsa_preview = json.loads(clean(selected.get("qsa_json", "[]")) or "[]")
+            try:
+                qsa_preview = json.loads(clean(selected.get("qsa_json", "[]")) or "[]")
+            except (TypeError, ValueError):
+                qsa_preview = []
             site_exists = bool(clean(selected.get("site", "")))
             st.markdown("**Oportunidade principal**")
             if not site_exists:
