@@ -650,21 +650,32 @@ with tabs[1]:
                 try:
                     api_key = os.getenv("GEMINI_API_KEY", "").strip()
                     model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip()
+                    with st.spinner("Coletando páginas públicas para análise do Gemini..."):
+                        with MapsScraper(headless=True) as scraper:
+                            evidence = scraper.search_web_evidence(
+                                f'"{clean(selected["empresa"])}" "{clean(selected["cidade"])}" CNPJ',
+                                max_pages=8,
+                            )
+                            evidence += scraper.search_web_evidence(
+                                f'"{clean(selected["empresa"])}" "{clean(selected["cidade"])}" site telefone contato',
+                                max_pages=5,
+                            )
                     prompt = (
-                        "Pesquise na web com Google Search a empresa brasileira "
-                        + clean(selected["empresa"]) + " em " + clean(selected["cidade"])
-                        + ". Identifique o CNPJ somente se houver fonte pública que associe claramente "
-                        + "o número a esta empresa. Pesquise também site oficial, Linktree, Beacons, Doctoralia, "
-                        + "Instagram, Facebook, LinkedIn, páginas de agendamento e diretórios profissionais. "
-                        + "Retorne JSON: {\"cnpj_candidatos\":[{\"cnpj\":\"14 dígitos\",\"razao_social\":\"\","
-                        + "\"nome_fantasia\":\"\",\"endereco\":\"\",\"evidencia\":\"\",\"fonte_url\":\"\","
-                        + "\"confianca\":\"alta|media|baixa\"}],\"presenca_digital\":[{\"tipo\":\"site|linktree|beacons|"
-                        + "doctoralia|instagram|facebook|linkedin|agendamento|diretorio|outro\",\"nome\":\"\","
-                        + "\"url\":\"\",\"descricao\":\"\",\"fonte_url\":\"\"}]}. "
-                        + "Não invente dados nem confunda homônimos."
+                        "Analise as evidências públicas coletadas abaixo. Não faça pesquisa externa nem presuma fatos "
+                        "além do conteúdo fornecido. Identifique CNPJ somente quando o texto e a URL sustentarem "
+                        "a associação com a empresa informada. Identifique também presença digital pública. "
+                        "Empresa: " + clean(selected["empresa"]) + ". Cidade: " + clean(selected["cidade"]) + ". "
+                        "Retorne JSON: {\"cnpj_candidatos\":[{\"cnpj\":\"14 dígitos\",\"razao_social\":\"\","
+                        "\"nome_fantasia\":\"\",\"endereco\":\"\",\"evidencia\":\"\",\"fonte_url\":\"\","
+                        "\"confianca\":\"alta|media|baixa\"}],\"presenca_digital\":[{\"tipo\":\"site|linktree|beacons|"
+                        "doctoralia|instagram|facebook|linkedin|agendamento|diretorio|outro\",\"nome\":\"\","
+                        "\"url\":\"\",\"descricao\":\"\",\"fonte_url\":\"\"}]}. Não invente dados. "
+                        "EVIDÊNCIAS: " + json.dumps(evidence, ensure_ascii=False)[:42000]
                     )
-                    with st.spinner("Gemini pesquisando o CNPJ em fontes públicas..."):
+                    with st.spinner("Gemini analisando evidências sem Search Grounding..."):
                         gemini_result = gemini_grounded_research(prompt, api_key, model)
+                    gemini_result["_fontes"] = [{"title": x.get("title"), "url": x.get("url")} for x in evidence if x.get("url")]
+                    gemini_result["_grounded"] = bool(evidence)
                     st.session_state[f"gemini_company_result_{selected_id}"] = gemini_result
                     cnpj_candidates = []
                     for item in gemini_result.get("cnpj_candidatos", []):
@@ -677,8 +688,8 @@ with tabs[1]:
                                 "url": item.get("fonte_url") or "",
                                 "confianca": item.get("confianca") or "não informada",
                             })
-                    if not gemini_result.get("_grounded"):
-                        st.session_state[f"full_cnpj_error_{selected_id}"] = "Gemini não retornou fontes verificáveis."
+                    if not evidence:
+                        st.session_state[f"full_cnpj_error_{selected_id}"] = "Não foi possível coletar páginas públicas para análise."
                 except Exception as exc:
                     st.session_state[f"full_cnpj_error_{selected_id}"] = str(exc)
                 try:
@@ -837,8 +848,20 @@ with tabs[1]:
                     + "Não invente dados; inclua fonte_url para cada contato."
                 )
                 try:
-                    with st.spinner("Gemini pesquisando contatos profissionais e canais digitais..."):
+                    with st.spinner("Coletando fontes públicas dos sócios e analisando com Gemini..."):
+                        queries = []
+                        for person in people:
+                            pname = clean(person.get("nome", ""))
+                            if pname:
+                                queries.append(f'"{pname}" "{clean(selected["cidade"])}" telefone contato profissional')
+                                queries.append(f'"{pname}" "{clean(selected["empresa"])}" WhatsApp email')
+                        evidence = []
+                        with MapsScraper(headless=True) as scraper:
+                            for query in queries[:8]:
+                                evidence.extend(scraper.search_web_evidence(query, max_pages=3, delay=0.6))
+                        prompt += " EVIDÊNCIAS PÚBLICAS COLETADAS: " + json.dumps(evidence, ensure_ascii=False)[:42000]
                         contact_result = gemini_grounded_research(prompt, api_key, model)
+                        contact_result["_fontes"] = [{"title": x.get("title"), "url": x.get("url")} for x in evidence if x.get("url")]
                     with db() as con:
                         row = con.execute("SELECT gemini_research_json FROM leads WHERE id=?", (int(selected_id),)).fetchone()
                         try:
