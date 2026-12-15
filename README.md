@@ -29,6 +29,10 @@ O projeto reúne quatro etapas do fluxo comercial:
 
 O foco da inteligência comercial é identificar oportunidades que possam se relacionar aos serviços da ABMSOL, sem inventar evidências nem prometer resultados que dependem de fatores externos.
 
+## Correção 2.10.2 — Empresário Individual
+
+A identificação do titular considera a descrição da natureza jurídica e o código oficial `213-5`, inclusive quando a fonte retorna a descrição como `Empresário (Individual)`. Isso permite habilitar a pesquisa de contatos profissionais públicos mesmo quando a BrasilAPI não retorna QSA.
+
 ## Funcionalidades
 
 ### Captura de empresas
