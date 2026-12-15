@@ -190,7 +190,7 @@ def gemini_grounded_research(prompt, api_key, model="gemini-2.5-flash", timeout=
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
     payload = {
         "contents": [{"role": "user", "parts": [{"text": prompt}]}],
-        "tools": [{"google_search": {}}],
+        "tools": [{"googleSearch": {}}],
         "generationConfig": {"temperature": 0.2, "responseMimeType": "application/json"},
     }
     try:
