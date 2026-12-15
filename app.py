@@ -47,7 +47,7 @@ def is_empresario_individual(natureza: str = "", codigo: str = "") -> bool:
     normalized = unicodedata.normalize("NFKD", str(natureza or ""))
     normalized = "".join(ch for ch in normalized if not unicodedata.combining(ch))
     normalized = re.sub(r"[^a-z0-9]+", "", normalized.casefold())
-    code = re.sub(r"\\D", "", str(codigo or ""))
+    code = re.sub(r"\D", "", str(codigo or ""))
     return "empresarioindividual" in normalized or code == "2135"
 
 
