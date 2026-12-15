@@ -324,3 +324,8 @@ A aba CRM inclui um roteiro guiado por etapa da conversa e um copiloto Gemini se
 As interações ficam em tabela própria no SQLite, separadas das observações gerais do lead. São registrados etapa, canal, mensagem, resposta, resultado, objeção, aprendizado e próxima ação. Pedido explícito para não receber contato marca o lead como **Não contatar**. Retornos futuros só devem ser registrados quando combinados com o potencial cliente.
 
 A Academia de prospecção reúne o método comercial consultivo de sete etapas e exemplos de respostas a objeções recuperados da planilha ABMSOL_CRM_Prospeccao_Consolidado_lote6_metodo_comercial.xlsx. Também apresenta métricas agregadas de interações e motivos de objeção para aprendizado. O copiloto usa a chave Gemini já configurada e continua sujeito às cotas da API; não realiza envio automático de mensagens.
+
+
+### QSA e Empresário Individual
+
+O CRM diferencia sociedade com QSA, Empresário Individual e consulta sem QSA retornado. Para Empresário Individual, usa a razão social como identificação inicial do titular e permite pesquisar contatos profissionais públicos desse titular com Gemini. Para outras naturezas sem QSA, informa que a fonte não retornou integrantes e não conclui que a empresa não tenha responsáveis. A identificação automática do titular é uma referência cadastral inicial; confirme a identidade antes de abordar.
