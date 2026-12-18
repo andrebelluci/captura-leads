@@ -53,19 +53,18 @@ def validate_company_contacts(contacts, evidence, company_name: str, city: str, 
     """Só mantém contato cuja própria fonte vincule telefone, empresa e cidade."""
     company = normalize_match_text(company_name)
     city_norm = normalize_match_text(city)
-    cnpj_digits = re.sub(r"\\D", "", str(cnpj or ""))
-    company_tokens = [x for x in company.split() if len(x) > 2 and x not in {"clinica", "veterinaria", "empresa", "me", "epp"}]
+    cnpj_digits = re.sub(r"\D", "", str(cnpj or ""))
     verified = []
     rejected = 0
     for contact in contacts or []:
-        phone_digits = re.sub(r"\\D", "", str(contact.get("telefone_profissional") or ""))
+        phone_digits = re.sub(r"\D", "", str(contact.get("telefone_profissional") or ""))
         source_url = str(contact.get("fonte_url") or "").strip()
         matched_source = None
         for source in evidence or []:
             if not source_url or str(source.get("url") or "").rstrip("/") != source_url.rstrip("/"):
                 continue
             source_text = normalize_match_text(str(source.get("title") or "") + " " + str(source.get("text") or ""))
-            source_digits = re.sub(r"\\D", "", str(source.get("text") or ""))
+            source_digits = re.sub(r"\D", "", str(source.get("text") or ""))
             has_city = bool(city_norm and city_norm in source_text)
             has_company = bool(company and company in source_text) or bool(cnpj_digits and cnpj_digits in source_digits)
             has_phone = bool(phone_digits and len(phone_digits) >= 10 and phone_digits in source_digits)
