@@ -1,3 +1,10 @@
+## [2.10.3] - 2026-12-18
+
+### Corrigido
+- Não usa mais a razão social como se fosse o nome civil do titular de Empresário Individual.
+- Só aceita contatos quando a própria fonte comprova telefone, empresa e cidade do lead; homônimos e resultados de outras cidades são descartados.
+- Oculta resultados antigos de contatos que não passaram pela nova validação e informa quantos foram rejeitados.
+
 ## [2.10.2] - 2026-12-15
 
 ### Corrigido
