@@ -42,6 +42,45 @@ def slug(value: str) -> str:
 
 
 
+
+def normalize_match_text(value: str) -> str:
+    value = unicodedata.normalize("NFKD", str(value or ""))
+    value = "".join(ch for ch in value if not unicodedata.combining(ch))
+    return re.sub(r"[^a-z0-9]+", " ", value.casefold()).strip()
+
+
+def validate_company_contacts(contacts, evidence, company_name: str, city: str, cnpj: str):
+    """Só mantém contato cuja própria fonte vincule telefone, empresa e cidade."""
+    company = normalize_match_text(company_name)
+    city_norm = normalize_match_text(city)
+    cnpj_digits = re.sub(r"\\D", "", str(cnpj or ""))
+    company_tokens = [x for x in company.split() if len(x) > 2 and x not in {"clinica", "veterinaria", "empresa", "me", "epp"}]
+    verified = []
+    rejected = 0
+    for contact in contacts or []:
+        phone_digits = re.sub(r"\\D", "", str(contact.get("telefone_profissional") or ""))
+        source_url = str(contact.get("fonte_url") or "").strip()
+        matched_source = None
+        for source in evidence or []:
+            if not source_url or str(source.get("url") or "").rstrip("/") != source_url.rstrip("/"):
+                continue
+            source_text = normalize_match_text(str(source.get("title") or "") + " " + str(source.get("text") or ""))
+            source_digits = re.sub(r"\\D", "", str(source.get("text") or ""))
+            has_city = bool(city_norm and city_norm in source_text)
+            has_company = bool(company and company in source_text) or bool(cnpj_digits and cnpj_digits in source_digits)
+            has_phone = bool(phone_digits and len(phone_digits) >= 10 and phone_digits in source_digits)
+            if has_city and has_company and has_phone:
+                matched_source = source
+                break
+        if matched_source:
+            item = dict(contact)
+            item["_vinculo_verificado"] = True
+            verified.append(item)
+        else:
+            rejected += 1
+    return verified, rejected
+
+
 def is_empresario_individual(natureza: str = "", codigo: str = "") -> bool:
     """Reconhece Empresário Individual por descrição ou código oficial 213-5."""
     normalized = unicodedata.normalize("NFKD", str(natureza or ""))
@@ -414,11 +453,9 @@ def apply_cnpj_enrichment(lead_id: int, result: dict) -> list[str]:
         # Empresário Individual não possui QSA societário; a própria pessoa titular é o contato-alvo.
         individual_nature = is_empresario_individual(legal_nature, complementary.get("codigo_natureza_juridica"))
         if individual_nature and not qsa_items:
-            legal_name = clean(result.get("razao_social"))
-            if legal_name and not clean(row["owner_name"]):
-                updates["owner_name"] = legal_name
+            # Razão social pode ser o nome empresarial, não o nome civil do titular.
             if not clean(row["owner_role"]):
-                updates["owner_role"] = "Titular — Empresário Individual"
+                updates["owner_role"] = "Titular — nome civil não confirmado"
         updates["cnpj_source"] = clean(result.get("fonte"))
         updates["cnpj_checked_at"] = clean(result.get("consultado_em"))
         updates["atualizado_em"] = now_text()
@@ -1094,9 +1131,15 @@ with tabs[1]:
                     contact_targets = [{"nome": x.get("nome"), "qualificacao": x.get("qualificacao")} for x in qsa_items]
                     target_label = "sócios"
                 elif is_individual:
-                    titular = owner_name or clean(selected.get("razao_social")) or clean(selected.get("empresa"))
-                    st.info(f"Esta empresa é Empresário Individual. Não há QSA de sócios; o titular é **{titular}**.")
-                    contact_targets = [{"nome": titular, "qualificacao": "Titular — Empresário Individual"}] if titular else []
+                    legal_name = clean(selected.get("razao_social"))
+                    owner_is_legal_name = bool(owner_name and legal_name and normalize_match_text(owner_name) == normalize_match_text(legal_name))
+                    titular = "" if owner_is_legal_name else owner_name
+                    if titular:
+                        st.info(f"Esta empresa é Empresário Individual. Titular cadastrado: **{titular}**.")
+                        contact_targets = [{"nome": titular, "qualificacao": "Titular — Empresário Individual"}]
+                    else:
+                        st.warning("A empresa é Empresário Individual, mas o nome civil do titular não está confirmado. A razão social não será tratada como pessoa nem usada para pesquisar telefone pessoal.")
+                        contact_targets = []
                     target_label = "titular"
                 else:
                     st.warning("A BrasilAPI não retornou integrantes do QSA nesta consulta. Isso não confirma que a empresa não tenha sócios. Confira a natureza jurídica ou tente consultar novamente.")
@@ -1116,7 +1159,7 @@ with tabs[1]:
                         + "Procure telefone de trabalho, WhatsApp somente se a fonte publicar link wa.me/api.whatsapp.com "
                         + "ou declarar explicitamente que atende por WhatsApp, e-mail profissional, site, LinkedIn, "
                         + "Doctoralia, Instagram profissional, Linktree, Beacons e páginas de agendamento. "
-                        + "Não procure CPF, endereço residencial ou telefone pessoal privado. Não infira WhatsApp pelo número. "
+                        + "A evidência precisa vincular explicitamente o contato à empresa e à cidade informadas. Rejeite homônimos, resultados de outras cidades e páginas de outras clínicas, mesmo que o nome da pessoa coincida. A razão social não é nome de pessoa. Não procure CPF, endereço residencial ou telefone pessoal privado. Não infira WhatsApp pelo número. "
                         + "Retorne JSON válido: {\"contatos\":[{\"nome_socio\":\"\",\"qualificacao\":\"\",\"telefone_profissional\":\"\","
                         + "\"whatsapp_status\":\"confirmado|não confirmado|não encontrado\",\"whatsapp_url\":\"\","
                         + "\"email_profissional\":\"\",\"url_profissional\":\"\",\"tipo_url\":\"\",\"evidencia\":\"\","
@@ -1138,6 +1181,14 @@ with tabs[1]:
                                     evidence.extend(scraper.search_web_evidence(query, max_pages=3, delay=0.6))
                             prompt += " EVIDÊNCIAS PÚBLICAS COLETADAS: " + json.dumps(evidence, ensure_ascii=False)[:42000]
                             contact_result = gemini_grounded_research(prompt, api_key, model)
+                            accepted, rejected = validate_company_contacts(
+                                contact_result.get("contatos", []), evidence,
+                                clean(selected.get("razao_social") or selected.get("empresa")),
+                                clean(selected.get("cidade")), clean(selected.get("cnpj"))
+                            )
+                            contact_result["contatos"] = accepted
+                            contact_result["_contatos_rejeitados_por_vinculo"] = rejected
+                            contact_result["_validation_version"] = 2
                             contact_result["_fontes"] = [{"title": x.get("title"), "url": x.get("url")} for x in evidence if x.get("url")]
                         with db() as con:
                             row = con.execute("SELECT gemini_research_json FROM leads WHERE id=?", (int(selected_id),)).fetchone()
@@ -1158,7 +1209,14 @@ with tabs[1]:
                         contact_result = saved_research.get("contatos_socios", {})
                     except (TypeError, ValueError):
                         contact_result = {}
+                if contact_result and contact_result.get("_validation_version") != 2:
+                    st.warning("Os contatos exibidos anteriormente não passaram pela validação de vínculo empresa/cidade desta versão. Faça uma nova pesquisa antes de utilizá-los.")
+                    contact_result = {}
                 if contact_result:
+                    if contact_result.get("_contatos_rejeitados_por_vinculo"):
+                        st.warning(f"{contact_result['_contatos_rejeitados_por_vinculo']} contato(s) foram descartados por falta de comprovação de vínculo com esta empresa e cidade.")
+                    if not contact_result.get("contatos"):
+                        st.info("Nenhum contato pessoal foi confirmado com evidência suficiente. Isso é preferível a associar um telefone de outra empresa.")
                     for contact in contact_result.get("contatos", []):
                         st.markdown(f"**{contact.get('nome_socio') or 'Sócio'}** — {contact.get('qualificacao') or 'Qualificação não informada'}")
                         st.write(f"Telefone profissional: {contact.get('telefone_profissional') or 'Não encontrado'} · WhatsApp: {contact.get('whatsapp_status') or 'não confirmado'}")
