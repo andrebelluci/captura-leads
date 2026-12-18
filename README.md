@@ -333,3 +333,8 @@ A Academia de prospecção reúne o método comercial consultivo de sete etapas 
 ### QSA e Empresário Individual
 
 O CRM diferencia sociedade com QSA, Empresário Individual e consulta sem QSA retornado. Para Empresário Individual, usa a razão social como identificação inicial do titular e permite pesquisar contatos profissionais públicos desse titular com Gemini. Para outras naturezas sem QSA, informa que a fonte não retornou integrantes e não conclui que a empresa não tenha responsáveis. A identificação automática do titular é uma referência cadastral inicial; confirme a identidade antes de abordar.
+
+
+## Validação de contatos — 2.10.3
+
+O CRM não presume que a razão social seja o nome civil do titular. Contatos profissionais só são exibidos quando a mesma fonte comprova o número de telefone, a empresa e a cidade do lead. Resultados antigos sem essa validação são ocultados até nova pesquisa.
